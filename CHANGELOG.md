@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The voice note the model reads (`transcribed by the speech-to-text service`) and its error no longer name the harness, so they read the same on any harness.
+
 ## 0.2.0
 
 - `buildClient` takes an `id`, for a part of a package that has no `package.json` of its own; the header then names that id.

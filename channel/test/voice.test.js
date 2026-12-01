@@ -52,7 +52,7 @@ test('the DSH service gets a 16 kHz mono WAV and the language hint', async () =>
       },
     }
     const result = await transcribe({ mode: 'dsh', path: '/tmp/in.ogg', language: 'zh', ffmpeg: await fakeFfmpeg(directory), speech })
-    assert.deepEqual(result, { text: '打开客厅的灯', by: 'DSH speech-to-text (SenseVoice)' })
+    assert.deepEqual(result, { text: '打开客厅的灯', by: 'the speech-to-text service (SenseVoice)' })
     assert.equal(seen.language, 'zh')
     assert.equal(seen.audio.length, 44 + 32000)
     assert.equal(Buffer.from(seen.audio).toString('ascii', 0, 4), 'RIFF')
