@@ -91,7 +91,7 @@ export async function transcribe(options) {
   }
   if (mode !== 'dsh') throw new Error('transcription is turned off')
   const speech = options.speech
-  if (speech === undefined || typeof speech.resolve !== 'function') throw new Error('the DSH speech-to-text service is not enabled')
+  if (speech === undefined || typeof speech.resolve !== 'function') throw new Error('the speech-to-text service is not enabled')
   const pcm = await runProgram(
     [options.ffmpeg || 'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', path, '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
     signal,
@@ -104,7 +104,7 @@ export async function transcribe(options) {
   })
   const result = await speech.transcribe(spec, signal ?? new AbortController().signal)
   const provider = spec.provider?.info?.name ?? spec.provider?.info?.id
-  return { text: String(result?.text ?? '').trim(), by: `DSH speech-to-text${provider ? ` (${provider})` : ''}` }
+  return { text: String(result?.text ?? '').trim(), by: `the speech-to-text service${provider ? ` (${provider})` : ''}` }
 }
 
 /**
