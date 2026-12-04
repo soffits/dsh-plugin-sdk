@@ -1,5 +1,3 @@
-/** Styles and glyphs. Colours only through DSH theme tokens, so light and dark follow the Web UI. */
-
 export const STYLE_ID = 'dsh-ui-actions-style'
 
 export const CSS = `
@@ -49,7 +47,6 @@ export const CSS = `
 .ua-itemLine{color:var(--dsw-alias-label-secondary);font-size:12px}
 `
 
-/** 16-unit stroke paths. */
 export const PATHS = {
   chat: 'M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H7l-3 2.5V11h.5A1.5 1.5 0 0 1 3 9.5z',
   done: 'M3.5 8.5l3 3 6-7',

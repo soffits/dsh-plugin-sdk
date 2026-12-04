@@ -1,12 +1,3 @@
-/**
- * The Web client: provides `ctx.uiActions` and draws items in messages.
- *
- *   ctx.uiActions.ActionBar      buttons for one item (React component)
- *   ctx.uiActions.ActionButton   one button
- *   ctx.uiActions.chat(about, { prompt, session })            a draft the person sends
- *   ctx.uiActions.start(about, { instruction, session }) → id  sent at once (a step)
- *   ctx.uiActions.registerSource({ id, name, icon }) → dispose
- */
 import { useCallback, useSyncExternalStore } from 'react'
 import locales from 'virtual:locales'
 import { itemRule, ITEM_NODE } from '../rule.js'
@@ -27,7 +18,6 @@ export function apply(ctx) {
       try {
         disposers.push(ctx.locale.register(NS, tag, file.ui))
       } catch (error) {
-        // a language this DSH doesn't know yet; its file waits for a DSH that does
         console.warn(`dsh-ui-actions: no ${tag} words`, error)
       }
     }

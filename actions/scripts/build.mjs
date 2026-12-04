@@ -1,17 +1,9 @@
-/**
- * Builds client.js, the Web client in DSH's module-loader format, from
- * src/client/ and every locale/<tag>.json (a client bundle can't read package
- * files at runtime, so the words are bundled; a new language is a new file).
- * client.js is committed so a linked checkout runs as it is; `--check` fails
- * when it is stale.
- */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-// The SDK's package; this part's browser module is joined into the SDK's client.js (scripts/build-client.js).
 const pkg = JSON.parse(readFileSync(resolve(root, '..', 'package.json'), 'utf8'))
 const id = `${pkg.name}/actions`
 
@@ -41,7 +33,6 @@ const result = await build({
   logLevel: 'warning',
 })
 
-// DSH runs client scripts as classic scripts in one global scope: everything stays inside the factory.
 const body = result.outputFiles[0].text
 const out = `/* ${id}: built by scripts/build.mjs from src/client/ and locale/. Do not edit. */
 window.__ModuleLoader__.load({

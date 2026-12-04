@@ -1,24 +1,10 @@
-/**
- * File spool for requests from outside the Host process (a bridge's command
- * line, a scheduled job): a sender writes one request file, the running
- * plugin handles it and writes a result file next to it. Senders need no network access to the
- * Host, only write access to the DSH home, and requests wait while the bot is
- * stopped.
- */
 import { randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-/** Result files older than this are removed by the plugin. */
 const RESULT_TTL_MS = 24 * 60 * 60 * 1000
 
-/**
- * Write one request atomically.
- * @param request - `{ op, ... }`.
- * @param dir - spool directory.
- * @returns the request id.
- */
 export async function enqueue(request, dir) {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const id = `${Date.now()}-${randomUUID().slice(0, 8)}`
@@ -28,13 +14,6 @@ export async function enqueue(request, dir) {
   return id
 }
 
-/**
- * Wait for the plugin's result for one request.
- * @param id - request id from {@link enqueue}.
- * @param timeoutMs - how long to wait.
- * @param dir - spool directory.
- * @returns the result document, or undefined after the timeout.
- */
 export async function waitForResult(id, timeoutMs, dir) {
   const path = join(dir, `${id}.result.json`)
   const deadline = Date.now() + timeoutMs
@@ -44,19 +23,12 @@ export async function waitForResult(id, timeoutMs, dir) {
       await rm(path, { force: true })
       return result
     } catch {
-      // Not written yet.
     }
     if (Date.now() >= deadline) return undefined
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
 }
 
-/**
- * Remove a request that was never picked up.
- * @param id - request id.
- * @param dir - spool directory.
- * @returns true when it was still waiting and is gone now.
- */
 export async function withdraw(id, dir) {
   try {
     await rm(join(dir, `${id}.json`))
@@ -66,13 +38,6 @@ export async function withdraw(id, dir) {
   }
 }
 
-/**
- * Plugin side: handle spooled requests one at a time.
- * @param options - `{ dir, handle, ready, onError, intervalMs }`: `handle`
- *   resolves one request to its result; `ready` says whether requests can be
- *   handled now.
- * @returns `{ start, stop, drain }`.
- */
 export function createSpool({ dir, handle, ready, onError, intervalMs = 1000 }) {
   let timer
   let watcher
@@ -119,8 +84,6 @@ export function createSpool({ dir, handle, ready, onError, intervalMs = 1000 }) 
         outcome = { ok: false, error: typeof error?.message === 'string' ? error.message : String(error) }
       }
       try {
-        // The claim goes before the result shows: a stop in between loses
-        // only the confirmation, never sends the request twice.
         const pending = join(dir, `${id}.result.tmp`)
         await writeFile(pending, JSON.stringify(outcome) + '\n', { mode: 0o600 })
         await rm(claimed, { force: true })
@@ -150,13 +113,11 @@ export function createSpool({ dir, handle, ready, onError, intervalMs = 1000 }) 
     running = true
     await mkdir(dir, { recursive: true, mode: 0o700 })
     await recover()
-    // Stopped while getting ready.
     if (!running) return
     try {
       watcher = watch(dir, () => { void drain() })
       watcher.on('error', () => {})
     } catch {
-      // The interval still picks requests up.
     }
     timer = setInterval(() => { void drain() }, intervalMs)
     timer.unref?.()

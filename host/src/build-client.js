@@ -1,39 +1,12 @@
-/**
- * Build a plugin's `client.js`, its Web UI half, in DSH's module-loader format. DSH runs client
- * scripts as classic scripts in one global scope, so the bundle stays inside a factory registered
- * under the package's npm name (the id DSH looks the plugin up by). React and DSH's own components
- * come from the page's shared module table, so they stay outside the bundle.
- *
- * The outputs are committed so a linked checkout runs as it is; with `check` nothing is written and
- * the build fails when a committed output is stale.
- */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-/**
- * `{ <tag>: <file contents> }` for every `<tag>.json` in a plugin's `locale/` folder, for a bundle
- * that needs its words built in (a client bundle can't read package files at run time).
- * @param {string} root
- */
 export function localeFiles(root) {
   const dir = join(root, 'locale')
   return Object.fromEntries(readdirSync(dir).filter(name => name.endsWith('.json')).sort()
     .map(name => [name.slice(0, -'.json'.length), JSON.parse(readFileSync(join(dir, name), 'utf8'))]))
 }
 
-/**
- * @param {object} options
- * @param {string} options.root - the plugin's folder (its package.json names the module)
- * @param {string} [options.id] - the module id, for a part of a package that has no package.json of its own
- * @param {string} [options.entry] - relative to `root`
- * @param {string[]} [options.external] - modules the page's shared module table provides
- * @param {Record<string, () => unknown>} [options.data] - `import x from 'virtual:<name>'` gives the
- *   value the function returns, built in as JSON
- * @param {string} [options.from] - what the header says it was built from
- * @param {Record<string, string>} [options.extra] - more committed outputs: file name → contents
- * @param {boolean} [options.check] - compare instead of writing (default: `--check` on the command line)
- * @returns {Promise<boolean>} whether every output was current (always true when writing)
- */
 export async function buildClient({
   root,
   id,
@@ -96,7 +69,6 @@ ${result.outputFiles[0].text}
     try {
       committed = readFileSync(target, 'utf8')
     } catch {
-      // Not built yet: stale.
     }
     if (committed !== text) {
       console.error(`${file} is stale: run npm run build`)

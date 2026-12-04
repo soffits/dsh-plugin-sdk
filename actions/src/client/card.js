@@ -1,13 +1,7 @@
-/** The item card in a sent message (`conversation.user.text.node`, key `ui-actions-item`). */
 import { createElement as h } from 'react'
 import { Glyph } from './bar.js'
 
-/**
- * @param {object} options
- * @param {{ useSource: (id: string) => { name?: string, icon?: Function } | undefined }} options.sources
- */
 export function createCard({ sources }) {
-  /** @param {{ node: { data: { source: string, sourceName: string, title: string, lines: string[] } } }} props */
   return function ItemCard({ node }) {
     const item = node.data
     const source = sources.useSource(item.source)

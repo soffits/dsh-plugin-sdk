@@ -1,21 +1,3 @@
-/**
- * The Web client: provides `ctx.uiKit`, small pieces other plugins' pages put
- * inside DSH's own components (`@deepseek-ai/dsh-client-ui-primitives`).
- *
- *   Icon, Tile, Chip                          data glyphs (Lucide names), the tinted tile, a fact chip
- *   useNow, Countdown, TimeUntil, TimeAgo,    time that moves on its own
- *   RelativeDay
- *   Ring, Spark, Progress                     small measures
- *   useEventStream, LiveStatus                live updates and the header line that says so
- *   useWash, Wash, JustNow, NewDot            change cues
- *   History                                   earlier entries of one thing
- *   Suggested                                 suggested next steps, drawn by the SDK's actions part (`ctx.uiActions`)
- *   Surface, Segments, TOUCH                  a card (over a blurred picture), a strip of steps, phone-sized targets
- *   ChatBubble, ChatDivider, DayLabel,        chat: a message, the lines between runs, text with @mentions,
- *   MentionText, ConversationRow, Composer    a conversation in a list, the message box with its @ picker
- *   TONES, toneColor, tagTone, ICON_NAMES     the vocabulary
- *   formatDuration, formatRelativeDay         the same words as plain text, for titles and quotes
- */
 import locales from 'virtual:locales'
 import { formatDuration, formatRelativeDay } from '../time.js'
 import { TONES, tagTone, toneColor } from '../shapes.js'
@@ -43,7 +25,6 @@ export function apply(ctx) {
       try {
         disposers.push(ctx.locale.register(NS, tag, file.ui))
       } catch (error) {
-        // a language this DSH doesn't know yet; its file waits for a DSH that does
         console.warn(`dsh-ui-kit: no ${tag} words`, error)
       }
     }

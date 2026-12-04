@@ -1,15 +1,7 @@
-/**
- * The UserText rule that draws items in sent messages (DSH ui-conversation
- * `UserTextRule`). An item quote becomes one `ui-actions-item` node; the blank
- * line DSH puts after a quote becomes a line break, so the card sits above the
- * person's words in a message and stays inline in one-line previews. Ordered
- * before DSH's own quote rule (-10), which takes every other blockquote.
- */
 import { itemRanges } from './item.js'
 
 export const ITEM_NODE = 'ui-actions-item'
 
-/** Item ranges per text: the evaluator asks once per offset, the scan is per text. */
 const cache = new Map()
 function rangesOf(text) {
   let ranges = cache.get(text)

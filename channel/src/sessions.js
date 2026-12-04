@@ -1,24 +1,10 @@
-/**
- * The DSH side of a chat: finding, creating and prompting sessions through
- * the Host services the Web UI uses (`sessionController`), with the raw agent
- * registry as the headless fallback, and reading what a session said.
- */
 import { randomUUID } from 'node:crypto'
 
-/** @returns the Web session controller, when this deployment mounts it. */
 export function controllerOf(ctx) {
   const controller = ctx.get('sessionController')
   return typeof controller?.create === 'function' && typeof controller?.resolveAgent === 'function' ? controller : undefined
 }
 
-/**
- * The live agent of a session, resuming it when needed.
- * @param ctx - Host context.
- * @param sessionId - session id.
- * @param resumeOptions - extra options for the agent registry's `resume`
- *   (`agentOptions`, `setup`), used only without a session controller.
- * @returns the agent; throws when the session cannot be resumed.
- */
 export async function resolveAgent(ctx, sessionId, resumeOptions = {}) {
   const agents = ctx.get('agents')
   const live = agents?.get(sessionId)
@@ -37,14 +23,6 @@ export async function resolveAgent(ctx, sessionId, resumeOptions = {}) {
   return resumed.agent
 }
 
-/**
- * Create a session the way the Web UI composes one (preset, default model,
- * model-switch notices), falling back to the agent registry.
- * @param ctx - Host context.
- * @param options - `{ cwd, preset, setup, agentOptions, warn }`; `setup` and
- *   `agentOptions` go to the registry's `create` on the fallback path only.
- * @returns the new session's agent.
- */
 export async function createSession(ctx, { cwd, preset, setup, agentOptions, warn }) {
   const controller = controllerOf(ctx)
   if (controller !== undefined) {
@@ -67,19 +45,6 @@ export async function createSession(ctx, { cwd, preset, setup, agentOptions, war
   return created.agent
 }
 
-/**
- * End a new session's blank state with an empty turn that never reaches a
- * model. DSH hands a blank session (one that never started a turn) to the
- * next New conversation in the Web UI, and only `turn/start` ends that state.
- * The marker message is rejected at `agent/pre-step`, the gate DSH uses for
- * archived sessions, so the turn ends as blocked and the marker is never
- * recorded. Call it before the session is bound to a chat, so no mirror shows
- * this turn.
- * @param agent - the new session's agent.
- * @param marker - `{ text, rpcPrefix }`: the marker's text and request id prefix.
- * @param waitMs - longest wait for the empty turn to end.
- * @returns false when this agent cannot run the empty turn.
- */
 export async function claimSession(agent, { text, rpcPrefix }, waitMs = 10_000) {
   if (typeof agent?.followup !== 'function' || typeof agent?.ctx?.on !== 'function') return false
   const id = randomUUID()
@@ -89,7 +54,6 @@ export async function claimSession(agent, { text, rpcPrefix }, waitMs = 10_000) 
     return next()
   })
   agent.followup({ id, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId: `${rpcPrefix}:${id}` } })
-  // The gate stays until the turn is over, so the marker can never reach a model.
   const idle = typeof agent.whenIdle === 'function' ? agent.whenIdle() : Promise.resolve()
   void idle.catch(() => undefined).finally(() => { if (typeof dispose === 'function') dispose() })
   let timer
@@ -101,14 +65,6 @@ export async function claimSession(agent, { text, rpcPrefix }, waitMs = 10_000) 
   return true
 }
 
-/**
- * Attach a session to the workspace of its directory, creating the workspace
- * when needed, so it shows up in the Web UI sidebar.
- * @param ctx - Host context.
- * @param sessionId - session id.
- * @param cwd - session directory.
- * @param warn - logger.
- */
 export async function attachToWorkspace(ctx, sessionId, cwd, warn) {
   const registry = ctx.get('workspaceRegistry')
   if (registry === undefined) return
@@ -121,14 +77,6 @@ export async function attachToWorkspace(ctx, sessionId, cwd, warn) {
   }
 }
 
-/**
- * Bring an archived session back before a chat message starts a turn in it:
- * DSH admits prompts into archived sessions but rejects every model step.
- * @param ctx - Host context.
- * @param sessionId - session id.
- * @returns `unarchived`, `unsupported` (archived, and this DSH cannot bring it
- *   back), or undefined when the session is not archived.
- */
 export async function unarchive(ctx, sessionId) {
   const registry = ctx.get('workspaceRegistry')
   if (registry?.archivedSessionIds?.includes(sessionId) !== true) return undefined
@@ -139,14 +87,12 @@ export async function unarchive(ctx, sessionId) {
 
 const requestMatcher = (requestId) => (message) => message?.source?.kind === 'user' && message.source.rpcId === requestId
 
-/** @returns whether a message the agent has not taken yet carries this request id. */
 export function inInbox(agent, requestId) {
   const matches = requestMatcher(requestId)
   const inbox = agent?.inbox
   return inbox?.nextTurn?.some?.(matches) === true || inbox?.nextStep?.some?.(matches) === true
 }
 
-/** @returns whether a pending or recorded message carries this request id. */
 export function hasRequest(agent, requestId) {
   if (inInbox(agent, requestId)) return true
   const matches = requestMatcher(requestId)
@@ -154,28 +100,6 @@ export function hasRequest(agent, requestId) {
   return events.some((event) => event?.type === 'user/message' && matches(event.data))
 }
 
-/**
- * Hand one prompt to a session. Text goes through the session controller's
- * `prompt`, the Web UI's own path; prompts with stored attachments go to the
- * agent's `steer` (into the running turn) or `followup` (queued), the methods
- * that path calls. A request id already admitted is skipped, so a message
- * handled twice (a redelivery, a restart between admission and marking it
- * seen) reaches the agent once. In steer mode DSH keeps a running turn going
- * while its next-step inbox holds input and opens a new turn for input left
- * after `turn/end`, so a steered prompt is never dropped.
- * @param ctx - Host context.
- * @param agent - the session's agent.
- * @param prompt - `{ requestId, text, attachments, mode, principal, envelope,
- *   clientTimeZone }`; `mode` is `queue` or `steer`; `principal` and
- *   `envelope` go on the message's source (the controller builds its own
- *   message, so the tagger records them at its step); `clientTimeZone` is
- *   DSH's field for the zone of the person behind a prompt.
- * @param signal - request lifetime.
- * @param tagger - a `createPrincipalTagger` that records the metadata on the
- *   controller's message.
- * @returns `admitted`, `known` (already admitted), `empty`, or `unsupported`
- *   when the agent offers no way in.
- */
 export async function admitPrompt(ctx, agent, { requestId, text, attachments = [], mode, principal, envelope, clientTimeZone }, signal, tagger) {
   if (hasRequest(agent, requestId)) return 'known'
   const content = [...(text.trim().length === 0 ? [] : [{ type: 'text', text }]), ...attachments]
@@ -202,12 +126,6 @@ export async function admitPrompt(ctx, agent, { requestId, text, attachments = [
   return 'admitted'
 }
 
-/**
- * Remove prompts the agent has not taken yet, from both inboxes.
- * @param agent - the session's agent.
- * @param ours - test on a prompt's request id, so only the chat's own go.
- * @returns how many were removed.
- */
 export function removePending(agent, ours) {
   const inbox = agent?.inbox
   if (typeof inbox?.remove !== 'function') return 0
@@ -217,10 +135,6 @@ export function removePending(agent, ours) {
   return pending.length
 }
 
-/**
- * Whether the agent still holds input it has not taken; DSH starts another
- * turn for it right after the current one ends.
- */
 export function hasPendingInput(agent) {
   const inbox = agent?.inbox
   if (inbox === undefined) return false
@@ -230,13 +144,6 @@ export function hasPendingInput(agent) {
 
 const SURFACE_TYPES = new Set(['system/message', 'user/message', 'developer/message', 'assistant/message', 'tool/result'])
 
-/**
- * Whether a session's first surface node is its system message. DSH's log
- * format rejects a log whose first system message comes after another surface
- * message, so only then may a message be appended outside a step.
- * @param session - DSH session.
- * @returns false when the head cannot be read, so callers queue instead.
- */
 export function hasSystemHead(session) {
   try {
     const nodes = session.surface?.nodes
@@ -255,14 +162,6 @@ export function hasSystemHead(session) {
   }
 }
 
-/**
- * Put a message into a session without starting a turn: appended now to an
- * idle session whose surface starts with its system message, otherwise queued
- * for its next step. Either way the Web UI shows it and the model reads it at
- * its next step.
- * @param agent - the session's agent.
- * @param message - a user-role message (`{ id, role, content, source }`).
- */
 export function recordMessage(agent, message) {
   if (agent.status === 'idle' && typeof agent.session?.append === 'function' && hasSystemHead(agent.session)) {
     agent.session.append('user/message', message, { surfaceOp: 'append' })
@@ -275,12 +174,6 @@ export function recordMessage(agent, message) {
   }
 }
 
-/**
- * A session's title as DSH stores it.
- * @param ctx - Host context.
- * @param sessionId - session id.
- * @returns the title, or undefined while the session has none.
- */
 export async function storedTitle(ctx, sessionId) {
   try {
     const snapshot = await ctx.get('sessionQuery')?.readTitleSnapshot(sessionId)
@@ -291,13 +184,6 @@ export async function storedTitle(ctx, sessionId) {
   }
 }
 
-/**
- * The latest assistant texts of a session, newest first.
- * @param ctx - Host context.
- * @param sessionId - session id.
- * @param limit - most texts.
- * @returns the texts; empty when the session cannot be read.
- */
 export async function recentAssistantTexts(ctx, sessionId, limit) {
   const texts = []
   try {
@@ -312,12 +198,10 @@ export async function recentAssistantTexts(ctx, sessionId, limit) {
       if (text.length > 0) texts.push(text)
     }
   } catch {
-    // An empty result is reported by the caller.
   }
   return texts
 }
 
-/** @returns the registered workspaces, or an empty list. */
 export function listWorkspaces(ctx) {
   try {
     return ctx.get('workspaceRegistry')?.list() ?? []
@@ -326,13 +210,6 @@ export function listWorkspaces(ctx) {
   }
 }
 
-/**
- * Recent ordinary sessions (not archived, not subagents), newest first.
- * @param ctx - Host context.
- * @param workspace - workspace record, or undefined for every workspace.
- * @param limit - most sessions.
- * @param signal - request lifetime.
- */
 export async function sessionsInWorkspace(ctx, workspace, limit, signal) {
   const query = ctx.get('sessionQuery')
   if (query === undefined) return []
@@ -348,20 +225,12 @@ export async function sessionsInWorkspace(ctx, workspace, limit, signal) {
     .slice(0, limit)
 }
 
-/** Sandbox mode and approval policy behind each built-in access mode. */
 const ACCESS_MODES = {
   'workspace-write': ['workspace-write', 'ask'],
   'danger-full-access': ['danger-full-access', 'never'],
   'read-only': ['read-only', 'ask'],
 }
 
-/**
- * Set a session's access mode by appending its knob events, for a DSH whose
- * `permissionPresets` service cannot set it from a plugin.
- * @param session - DSH session.
- * @param value - a built-in access mode.
- * @returns false for a mode this fallback does not know.
- */
 export function appendAccessMode(session, value) {
   const spec = ACCESS_MODES[value]
   if (spec === undefined) return false

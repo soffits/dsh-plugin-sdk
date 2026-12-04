@@ -1,12 +1,5 @@
-/** Voice messages and audio files: decoding and transcription. */
 import { spawn } from 'node:child_process'
 
-/**
- * Wrap raw 16 kHz mono 16-bit PCM in the canonical 44-byte WAV header that
- * DSH speech providers accept.
- * @param pcm - little-endian samples.
- * @returns WAV bytes.
- */
 export function pcmToWave(pcm) {
   const data = pcm.length % 2 === 0 ? pcm : pcm.subarray(0, pcm.length - 1)
   const header = Buffer.alloc(44)
@@ -26,13 +19,6 @@ export function pcmToWave(pcm) {
   return Buffer.concat([header, data])
 }
 
-/**
- * Run one program and collect its output.
- * @param argv - program and arguments; no shell is involved.
- * @param signal - cancellation.
- * @param timeoutMs - upper bound for the run.
- * @returns stdout bytes; rejects with stderr on a non-zero exit.
- */
 export function runProgram(argv, signal, timeoutMs) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -70,13 +56,6 @@ export function runProgram(argv, signal, timeoutMs) {
   })
 }
 
-/**
- * Transcribe one recording.
- * @param options - `{ mode, path, language, command, ffmpeg, speech, signal, timeoutMs }`:
- *   `mode` is `dsh` (the DSH speech-to-text service, `speech`), `command`
- *   (`command` argv, `{file}` replaced by `path`, transcript on stdout) or `off`.
- * @returns `{ text, by }`; rejects when transcription fails.
- */
 export async function transcribe(options) {
   const { mode, path, signal } = options
   const timeoutMs = options.timeoutMs ?? 180_000
@@ -107,13 +86,6 @@ export async function transcribe(options) {
   return { text: String(result?.text ?? '').trim(), by: `the speech-to-text service${provider ? ` (${provider})` : ''}` }
 }
 
-/**
- * The text the agent reads next to a spoken recording.
- * @param media - `{ kind, name, seconds }`, e.g. `{ kind: 'voice message', name: 'memo.ogg', seconds: 75 }`.
- * @param outcome - `{ path, text, by, error }`.
- * @param network - the chat network it came from, as people name it (`Telegram`, `Matrix`).
- * @returns prompt text.
- */
 export function transcriptNote(media, outcome, network) {
   const length = media.seconds === undefined ? '' : `, ${Math.floor(media.seconds / 60)}:${String(media.seconds % 60).padStart(2, '0')}`
   const where = typeof outcome.path === 'string' ? `the file is attached and saved at ${outcome.path}` : 'the file is attached'

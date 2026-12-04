@@ -1,8 +1,3 @@
-/**
- * Text from item data: one string, or a map from language tag to text
- * (`{ "en": "Pay it", "zh": "去付款" }`). Shown in the person's language,
- * then its primary tag, then `en`, then the first one given. Pure.
- */
 export function pickText(value, language = 'en') {
   if (typeof value === 'string') return value
   if (value === null || typeof value !== 'object') return ''

@@ -86,10 +86,6 @@ test('/agents text shows state, model, time, age and the start of the report', (
   assert.equal(agentsListText([], 0, now), 'This session has started no subagents.')
 })
 
-/**
- * Boards against fake Telegram calls. `sessions` maps a session id to its
- * parent; `topics` maps a bound session to its topic state.
- */
 function makeBoards({ delayMs = 20, tickMs = 60_000, edit } = {}) {
   const parents = new Map()
   const topics = new Map()
@@ -106,7 +102,6 @@ function makeBoards({ delayMs = 20, tickMs = 60_000, edit } = {}) {
     labelOf: async (_parent, child) => labels.get(child),
     modelOf: async () => 'claude-opus-5-5',
     post: async (topic, text) => {
-      // Room for the messages a test notes in between, as in a real chat.
       nextId += 10
       posts.push({ topic: topic.key, id: nextId, text })
       return nextId
@@ -151,7 +146,6 @@ test('subagents share one status card, edited as they start and finish', async (
     await wait(60)
     assert.equal(t.edits.at(-1).text, '🤖 2 subagents · done, 1 failed\n✓ Research prices · claude-opus-5-5 · 30s\n✗ Check stock · claude-opus-5-5 · 30s · cancelled')
     assert.equal(t.boards.boards.size, 0, 'a finished card is frozen')
-    // The next subagent opens a new card.
     t.child('c', 'root', 'Summarize')
     await t.boards.onStart({ runId: 'r3', id: 'c' })
     await wait(60)
@@ -207,7 +201,6 @@ test('subagents started in later turns join the running card instead of opening 
     await wait(60)
     assert.equal(t.posts.length, 1, 'one card per topic')
     assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running\n⏳ Long research · claude-opus-5-5 · <1m\n⏳ Quick check · claude-opus-5-5 · <1m')
-    // Started while no turn shows, a subagent still joins the card that is open.
     t.topic.busy = false
     t.child('c', 'root', 'Background sweep')
     await t.boards.onStart({ runId: 'r3', id: 'c' })
@@ -226,13 +219,11 @@ test('a running card follows new messages to the bottom of the topic, once per b
     await t.boards.onStart({ runId: 'r1', id: 'a' })
     await wait(60)
     const first = t.posts[0].id
-    // Older messages, other topics and the card itself do not move it.
     t.boards.noteMessage(t.topic.key, first - 3)
     t.boards.noteMessage('100:9999', first + 50)
     t.boards.noteMessage(t.topic.key, first)
     await wait(60)
     assert.equal(t.posts.length, 1)
-    // Two messages land below it: the card is sent again once, the old copy deleted.
     t.boards.noteMessage(t.topic.key, first + 1)
     t.boards.noteMessage(t.topic.key, first + 2)
     await wait(60)
@@ -240,7 +231,6 @@ test('a running card follows new messages to the bottom of the topic, once per b
     assert.equal(t.posts[1].text, t.posts[0].text)
     assert.deepEqual(t.removed, [{ topic: t.topic.key, id: first }])
     assert.equal(t.edits.length, 0, 'moving is a new message, not an edit')
-    // Later changes edit the moved card.
     t.boards.onEnd({ runId: 'r1', id: 'a', stopReason: 'completed' })
     await wait(60)
     assert.equal(t.edits.at(-1).id, t.posts[1].id)
@@ -256,8 +246,6 @@ test('a finished card stays where it is as the final state', async () => {
     await t.boards.onStart({ runId: 'r1', id: 'a' })
     await wait(60)
     t.boards.onEnd({ runId: 'r1', id: 'a', stopReason: 'completed' })
-    // A message lands just as the last subagent finishes: the card is
-    // finished in place rather than moved.
     t.boards.noteMessage(t.topic.key, t.posts[0].id + 1)
     await wait(60)
     assert.equal(t.posts.length, 1)

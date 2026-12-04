@@ -1,17 +1,7 @@
-/**
- * Live updates from a plugin's Server-Sent Events route, and the line in a
- * page header that says whether the page is live.
- *
- * The stream goes through the page's own transport when the shell has one
- * (`__DSH_TRANSPORT__.fetch`, as DSH's own hot reload does), else through the
- * browser's EventSource. It reconnects with a growing pause; a page keeps its
- * own polling as the fallback while the status is not `live`.
- */
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { backoff, createSseParser } from '../sse.js'
 
-/** A route path (`api/<plugin>/events?…`) as a URL against the page's base. */
 const absolute = path => new URL(path, document.baseURI).href
 
 async function readTransport(fetch, path, signal, onOpen, onData) {
@@ -27,12 +17,6 @@ async function readTransport(fetch, path, signal, onOpen, onData) {
   }
 }
 
-/**
- * Follow an SSE route while mounted.
- * @param {string | null} path - document-relative route, e.g. `api/card-board/events?board=home`; null pauses
- * @param {(message: unknown) => void} onMessage - each `data` payload, parsed as JSON (unparseable ones are skipped)
- * @returns {'connecting' | 'live' | 'down'}
- */
 export function useEventStream(path, onMessage) {
   const [status, setStatus] = useState('connecting')
   const handler = useRef(onMessage)
@@ -68,7 +52,6 @@ export function useEventStream(path, onMessage) {
       close = () => source.close()
       source.onopen = opened
       source.onmessage = event => receive(event.data)
-      // EventSource retries on its own after a dropped connection; a refused one (an HTTP error) stays closed.
       source.onerror = () => {
         if (source.readyState === EventSource.CLOSED) retry()
         else setStatus('connecting')
@@ -81,12 +64,6 @@ export function useEventStream(path, onMessage) {
 }
 
 export function createLive({ useWords }) {
-  /**
-   * "● Live · updated 13:34" while the stream is open; "Connecting" or just "Updated 13:34" otherwise.
-   * @param {object} props
-   * @param {'connecting' | 'live' | 'down'} props.status
-   * @param {number | string} [props.updatedAt] - the newest data's time
-   */
   function LiveStatus({ status, updatedAt }) {
     const { t, locale } = useWords()
     const time = typeof updatedAt === 'string' ? Date.parse(updatedAt) : updatedAt

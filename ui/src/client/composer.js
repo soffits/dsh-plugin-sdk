@@ -1,12 +1,3 @@
-/**
- * The message box: a text area that grows with its text, a send button, an @ picker over the
- * people and sessions a message can reach, an optional "replying to" quote and a line saying who
- * will get the message. The mention chips and token tracking follow baixianger/dsh-chat (MIT); the
- * picker opens on a typed `@` as in Slack and Zulip, and from the @ button on touch screens.
- *
- * Enter sends on a keyboard device (Shift+Enter is a new line); on a touch screen Enter is a new
- * line and the button sends. Nothing is sent while an input method is composing (CJK).
- */
 import { createElement as h, useEffect, useId, useRef, useState } from 'react'
 import { Button, StateDot, IconSendOutlineRegular, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { insertMention, keepsPicker, mentionAt, rankCandidates } from '../chat.js'
@@ -15,15 +6,6 @@ const coarse = () => typeof window !== 'undefined' && window.matchMedia?.('(poin
 const MAX_ROWS_PX = 168
 
 export function createComposer({ useWords }) {
-  /**
-   * @param {object} props
-   * @param {string} props.value
-   * @param {(value: string) => void} props.onChange
-   * @param {() => void} props.onSend
-   * @param {Array<{ token: string, label?: string, detail?: string, state?: string, aliases?: string[] }>} [props.candidates]
-   * @param {import('react').ReactNode} [props.recipients] - who will get it, shown above the box
-   * @param {import('react').ReactNode} [props.quote] - what it answers; `onClearQuote` drops it
-   */
   function Composer({ value, onChange, onSend, candidates, recipients, quote, onClearQuote, placeholder, label, sending, disabled, error }) {
     const { t } = useWords()
     const box = useRef(null)
@@ -124,7 +106,6 @@ export function createComposer({ useWords }) {
       h('div', { className: 'uk-composerRow' },
         (candidates?.length ?? 0) > 0 && h(Button, {
           variant: 'ghost', size: 'sm', className: 'uk-composerAt', 'aria-label': t('mentionPick'), disabled,
-          // Keep focus (and a phone's keyboard) in the text box while the button opens the picker.
           onPointerDown: event => event.preventDefault(), onClick: openPicker,
         }, '@'),
         h('textarea', {

@@ -6,7 +6,6 @@ import { ITEM_NODE, itemRule } from '../src/rule.js'
 const quote = text => text.split('\n').map(line => `> ${line}`).join('\n')
 const item = quote(itemText({ source: '@x/board', sourceName: 'Board', title: 'Fix the bike', lines: ['Chores'] }))
 
-/** Every candidate the rule offers, walking forward the way DSH's evaluator does. */
 function walk(text) {
   const out = []
   let from = 0

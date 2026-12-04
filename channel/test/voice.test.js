@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { pcmToWave, transcribe, transcriptNote } from '../src/voice.js'
 
-/** The WAV check DSH applies before transcription, when DSH is installed here. */
 async function dshValidateWave() {
   const candidates = [
     '@deepseek-ai/dsh-experimental-speech-to-text/wave',
@@ -15,13 +14,11 @@ async function dshValidateWave() {
     try {
       return (await import(candidate)).validateWave
     } catch {
-      // Not installed at this place.
     }
   }
   return undefined
 }
 
-/** A stand-in for ffmpeg that prints one second of silent PCM. */
 async function fakeFfmpeg(directory) {
   const path = join(directory, 'fake-ffmpeg.mjs')
   await writeFile(path, '#!/usr/bin/env node\nprocess.stdout.write(Buffer.alloc(32000))\n')

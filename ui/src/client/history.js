@@ -1,18 +1,8 @@
-/**
- * The earlier entries of one thing, stacked under it on a hairline: the
- * newest few, and the rest behind "+N earlier".
- */
 import { createElement as h, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formatFull, toTime } from '../time.js'
 
 export function createHistory({ useWords, useNow }) {
-  /**
-   * @param {object} props
-   * @param {Array<{ at: string, text: string }>} props.items - newest first
-   * @param {number} [props.max] - shown before "+N earlier" (default 3)
-   * @param {string} [props.moreLabel] - the caller's own words for the toggle, with {n}
-   */
   function History({ items, max = 3, moreLabel }) {
     const { t, locale } = useWords()
     const now = useNow(60_000)

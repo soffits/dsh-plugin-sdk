@@ -42,11 +42,9 @@ test('the tagger records remembered metadata once, on the matching request only,
   assert.equal(tagger.size, 0)
   const again = [ours]
   assert.equal((await enter(again)).messages[0], ours)
-  // Rejected steps pass through and keep what is remembered.
   tagger.remember('chat:100:6', { principal })
   assert.deepEqual(await tagger.preStep({ messages: [] }, async () => ({ kind: 'reject' })), { kind: 'reject' })
   assert.equal(tagger.size, 1)
-  // The oldest entry goes past the bound.
   tagger.remember('x', { principal })
   tagger.remember('y', { principal })
   assert.equal(tagger.size, 2)

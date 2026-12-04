@@ -1,55 +1,18 @@
-/**
- * Subagent activity in chats.
- *
- * Each chat (a Telegram topic, a Matrix room) has at most one status card listing the subagents its session
- * started (description, model, elapsed time), across turns: a subagent
- * started while the card still shows running ones joins it. The card is
- * edited in place as they start and finish; changes that land close together
- * share one edit, and a running card is refreshed once a minute so its times
- * move. On a network whose message ids grow (Telegram), the card stays the
- * last message of the chat while anything runs: a pin sits at the top, so
- * when any message lands below the card it is sent again, silently, and the
- * old copy deleted (the usual "sticky message" approach of chat bots). A
- * bridge that never reports messages (`noteMessage`) gets a card edited in
- * place. Once every subagent on it is
- * done the card is left where it is as the final state; the next subagent
- * opens a new one. Subagents started by subagents are listed under their
- * parent, in the chat of the session at the top of the chain.
- *
- * `/agents` lists a session's subagents from DSH's durable catalogs, so it
- * also works after a restart.
- *
- * Texts take the bridge's translator `tr(en, ru)`; English is the default.
- */
 import { messageAnswer } from './answer.js'
 
-/** Pause that lets several starts or ends share one edit. */
 const EDIT_DELAY_MS = 1500
-/** How often a board with running subagents is refreshed for its times. */
 const TICK_MS = 60_000
-/** Parent links followed from a subagent up to a bound session. */
 const MAX_DEPTH = 8
-/** Subagents `/agents` lists at most, running ones first. */
 const LIST_LIMIT = 8
-/** Lines a status message shows at most; older finished lines are folded. */
 const MAX_LINES = 25
-/** Longest description shown on a line. */
 const LABEL_MAX = 60
-/** Longest report preview `/agents` shows per subagent. */
 const REPORT_MAX = 240
 
-/** @returns the text cut to `max` characters with an ellipsis. */
 function clip(text, max) {
   const value = String(text ?? '')
   return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}…`
 }
 
-/**
- * Format a duration. Running times are shown in whole minutes, so a board
- * refreshed once a minute stays accurate; finished times also show seconds.
- * @param ms - duration in milliseconds.
- * @param precise - include seconds.
- */
 export function formatElapsed(ms, precise) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   const minutes = Math.floor(seconds / 60)
@@ -60,22 +23,14 @@ export function formatElapsed(ms, precise) {
   return `${minutes}m ${seconds % 60}s`
 }
 
-/** @returns true when a finished run did not complete normally. */
 function failed(stopReason) {
   return stopReason !== undefined && stopReason !== 'completed'
 }
 
-/** @returns the reason text for a failed run (`max_tokens` → `max tokens`). */
 function reasonText(stopReason) {
   return String(stopReason).replace(/[_-]+/gu, ' ')
 }
 
-/**
- * The status text of one board.
- * @param entries - `{ label, model, depth, startedAt, endedAt, stopReason }` in start order.
- * @param now - current time in ms.
- * @param tr - `(en, ru) => text` for the bot language.
- */
 export function boardText(entries, now, tr = (en) => en) {
   const running = entries.filter((entry) => entry.endedAt === undefined).length
   const failures = entries.filter((entry) => entry.endedAt !== undefined && failed(entry.stopReason)).length
@@ -98,7 +53,6 @@ export function boardText(entries, now, tr = (en) => en) {
     return `${indent}${failed(entry.stopReason) ? '✗' : '✓'} ${parts.join(' · ')}`
   })
   if (lines.length > MAX_LINES) {
-    // Keep running lines and the newest ones; fold the oldest finished lines.
     const keep = new Set()
     entries.forEach((entry, index) => { if (entry.endedAt === undefined) keep.add(index) })
     for (let index = entries.length - 1; index >= 0 && keep.size < MAX_LINES - 1; index -= 1) keep.add(index)
@@ -109,12 +63,10 @@ export function boardText(entries, now, tr = (en) => en) {
   return [head, ...lines].join('\n')
 }
 
-/** @returns whether a tool name is the subagent reporting tool (`send_message`, maybe prefixed). */
 function isReportTool(name) {
   return typeof name === 'string' && (name === 'send_message' || name.endsWith('__send_message'))
 }
 
-/** @returns the `message` argument of a tool call, or ''. */
 function reportArgument(block) {
   let args = block?.arguments ?? block?.input
   if (typeof args === 'string') {
@@ -127,12 +79,6 @@ function reportArgument(block) {
   return typeof args?.message === 'string' ? args.message.trim() : ''
 }
 
-/**
- * The latest report a subagent left: a message it sent its parent, or the
- * answer of its last tool-free message, whichever is newer.
- * @param events - the child's session events (`{ type, data }`).
- * @returns the report text, or ''.
- */
 export function reportOf(events) {
   if (!Array.isArray(events)) return ''
   for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -153,12 +99,6 @@ export function reportOf(events) {
   return ''
 }
 
-/**
- * State of one listed subagent, from its live agent and durable timing.
- * @param facts - `{ status, timing }`: live agent status (or undefined when not loaded) and the `subagentTiming` view.
- * @param now - current time in ms.
- * @returns `{ state, elapsedMs }`; state is running, done, failed, interrupted or idle.
- */
 export function childState({ status, timing }, now) {
   const settled = Number.isFinite(timing?.settledMs) ? timing.settledMs : 0
   const active = timing?.active
@@ -166,7 +106,6 @@ export function childState({ status, timing }, now) {
     return { state: 'running', elapsedMs: active === undefined ? settled : settled + Math.max(0, now - active.since) }
   }
   if (active !== undefined) {
-    // A turn left open with no live agent was cut off, usually by a restart.
     return { state: status === undefined ? 'interrupted' : 'running', elapsedMs: settled + Math.max(0, (status === undefined ? active.through : now) - active.since) }
   }
   if (timing?.lastTurnCompleted === false) return { state: 'failed', elapsedMs: settled }
@@ -174,7 +113,6 @@ export function childState({ status, timing }, now) {
   return { state: 'idle', elapsedMs: settled }
 }
 
-/** @returns relative age such as `5m ago`. */
 function ageText(createdAt, now, tr = (en) => en) {
   if (!Number.isFinite(createdAt)) return ''
   const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000))
@@ -187,13 +125,6 @@ function ageText(createdAt, now, tr = (en) => en) {
 
 const STATE_ICONS = { running: '⏳', done: '✓', failed: '✗', interrupted: '⚠️', idle: '•' }
 
-/**
- * The `/agents` reply.
- * @param rows - `{ label, model, depth, state, elapsedMs, createdAt, report }`, newest first.
- * @param total - how many subagents the session has in all.
- * @param now - current time in ms.
- * @param tr - `(en, ru) => text`.
- */
 export function agentsListText(rows, total, now, tr = (en) => en) {
   if (rows.length === 0) return tr('This session has started no subagents.', 'Эта сессия не запускала субагентов.')
   const head = total > rows.length
@@ -221,28 +152,11 @@ export function agentsListText(rows, total, now, tr = (en) => en) {
   return [head, '', blocks.join('\n\n')].join('\n')
 }
 
-/**
- * Track subagent runs and keep one status card per chat.
- * @param deps - Host and Telegram access:
- *   - `parentOf(sessionId)`: the parent session id of a live session, or undefined.
- *   - `topicOf(sessionId)`: the chat (`{ key }`) a session is bound to, or undefined.
- *   - `showsTurn(topic)`: whether the chat is showing a turn now; a new card opens only then.
- *   - `labelOf(parentId, childId)`: the child's description from its parent's catalog.
- *   - `modelOf(childId)`: the child's model id.
- *   - `post(topic, text)`: send a message silently, resolves to its id or undefined.
- *   - `edit(topic, messageId, text)`: resolves to `ok`, `gone` (send a new one) or `failed` (try later).
- *   - `remove(topic, messageId)`: delete a message.
- *   - `reportError(scope, error)`, `tr(en, ru)`, `now()`, `delayMs`, `tickMs`.
- * @returns `{ onStart, onEnd, noteMessage, dispose, boards }`; a bridge whose message ids grow
- *   calls `noteMessage(topicKey, messageId)` for every message that lands in a chat, so the card
- *   can follow it down.
- */
 export function createAgentBoards(deps) {
   const {
     parentOf, topicOf, showsTurn, labelOf, modelOf, post, edit, remove, reportError,
     tr = (en) => en, now = Date.now, delayMs = EDIT_DELAY_MS, tickMs = TICK_MS,
   } = deps
-  /** The open card of each topic, by topic key. */
   const open = new Map()
   let disposed = false
 
@@ -252,7 +166,6 @@ export function createAgentBoards(deps) {
     board.tick = undefined
   }
 
-  /** Publish soon; changes before the timer fires share the edit. */
   function schedule(board) {
     if (disposed || board.timer !== undefined) return
     board.timer = setTimeout(() => {
@@ -274,7 +187,6 @@ export function createAgentBoards(deps) {
     }))
   }
 
-  /** Entries in start order, each nested subagent right under its parent. */
   function displayOrder(board) {
     const entries = [...board.entries.values()]
     const ids = new Set(entries.map((entry) => entry.id))
@@ -295,12 +207,10 @@ export function createAgentBoards(deps) {
       }
     }
     walk(undefined)
-    // A cycle cannot come from DSH's parent links; keep any entry it would hide.
     for (const entry of entries) if (!seen.has(entry)) ordered.push(entry)
     return ordered
   }
 
-  /** Whether a message landed in the topic after the card. */
   function buried(board) {
     return board.messageId !== undefined && board.latestSeen > board.messageId
   }
@@ -310,10 +220,8 @@ export function createAgentBoards(deps) {
     await fillLabels(board)
     const entries = displayOrder(board)
     const done = entries.every((entry) => entry.endedAt !== undefined)
-    // Freeze before any wait, so a subagent starting meanwhile opens a new card.
     if (done) closeBoard(board)
     const text = boardText(entries, now(), tr)
-    // A finished card stays where it is as the final state.
     if (!done && buried(board)) {
       await repost(board, text)
       return
@@ -326,8 +234,6 @@ export function createAgentBoards(deps) {
         return
       }
       if (outcome !== 'gone') {
-        // A running card retries with its next change or tick; a finished
-        // one has neither, so it tries once more after a pause.
         if (done) {
           await new Promise((resolve) => { setTimeout(resolve, delayMs * 4).unref?.() })
           if (!disposed && (await edit(board.topic, board.messageId, text)) === 'ok') board.lastText = text
@@ -339,7 +245,6 @@ export function createAgentBoards(deps) {
     await repost(board, text)
   }
 
-  /** Send the card as the newest message, then delete the copy above. */
   async function repost(board, text) {
     const previous = board.messageId
     const messageId = await post(board.topic, text)
@@ -348,14 +253,9 @@ export function createAgentBoards(deps) {
     board.lastText = text
     board.latestSeen = Math.max(board.latestSeen, messageId)
     if (previous !== undefined) await Promise.resolve(remove(board.topic, previous)).catch(() => {})
-    // Something landed while the card was being sent: follow it down.
     if (buried(board) && open.get(board.topic.key) === board) schedule(board)
   }
 
-  /**
-   * A subagent run started (`subagent/start`).
-   * @param info - `{ runId, id }`.
-   */
   async function onStart(info) {
     if (disposed || typeof info?.id !== 'string') return
     const parentId = parentOf(info.id)
@@ -371,8 +271,6 @@ export function createAgentBoards(deps) {
     if (topic === undefined) return
     let board = open.get(topic.key)
     if (board === undefined) {
-      // A nested subagent belongs to a chain the topic already shows; a
-      // top-level one opens a card only while the topic shows a turn.
       if (depth === 1 && !showsTurn(topic)) return
       board = { topic, entries: new Map(), messageId: undefined, lastText: undefined, latestSeen: 0, timer: undefined, tick: undefined, chain: Promise.resolve() }
       open.set(topic.key, board)
@@ -396,10 +294,6 @@ export function createAgentBoards(deps) {
     if (typeof model === 'string' && model.length > 0) entry.model = model
   }
 
-  /**
-   * A subagent run ended (`subagent/end`).
-   * @param info - `{ runId, id, stopReason }`.
-   */
   function onEnd(info) {
     const key = info?.runId ?? info?.id
     for (const board of open.values()) {
@@ -412,11 +306,6 @@ export function createAgentBoards(deps) {
     }
   }
 
-  /**
-   * A message landed in a topic (sent by anyone, the bot included).
-   * @param topicKey - the topic's key.
-   * @param messageId - the Telegram message id; ids grow within a chat.
-   */
   function noteMessage(topicKey, messageId) {
     const board = open.get(topicKey)
     if (board === undefined || !Number.isSafeInteger(messageId)) return
@@ -436,19 +325,9 @@ export function createAgentBoards(deps) {
   return { onStart, onEnd, noteMessage, dispose, boards: open }
 }
 
-/**
- * Collect a session's subagents for `/agents`: every descendant reachable
- * through the catalogs of recent children, newest first, running ones kept.
- * @param listChildren - `(sessionId) => Promise<[{ id, label, createdAt, mode }]>`.
- * @param rootId - the topic's session.
- * @param isRunning - `(id) => boolean` for live, working subagents.
- * @param limit - rows to return.
- * @returns `{ rows: [{ id, label, createdAt, depth }], total }`.
- */
 export async function collectSubagents(listChildren, rootId, isRunning, limit = LIST_LIMIT) {
   const found = []
   const seen = new Set([rootId])
-  /** Catalog reads are bounded: descendants of old children are old too. */
   let budget = limit * 4
   const walk = async (parentId, depth) => {
     let children
@@ -479,13 +358,6 @@ export async function collectSubagents(listChildren, rootId, isRunning, limit = 
   return { rows, total: found.length }
 }
 
-/**
- * The description a parent gave one of its subagents, from its catalog.
- * @param ctx - Host context.
- * @param parentId - parent session.
- * @param childId - subagent session.
- * @returns the label, or undefined.
- */
 export async function subagentLabel(ctx, parentId, childId) {
   if (typeof parentId !== 'string') return undefined
   const children = await ctx.get('subagents')?.listChildren(parentId).catch(() => undefined)
@@ -493,15 +365,6 @@ export async function subagentLabel(ctx, parentId, childId) {
   return typeof label === 'string' && label.trim().length > 0 ? label.trim() : undefined
 }
 
-/**
- * The `/agents` text for a session: its running and latest subagents with
- * their state and the start of their last report. Read from DSH's durable
- * catalogs and session logs, so it works for subagents of earlier runs.
- * @param ctx - Host context.
- * @param sessionId - the chat's session.
- * @param tr - `(en, ru) => text`.
- * @returns the reply text, or undefined when this DSH has no subagent service.
- */
 export async function subagentsText(ctx, sessionId, tr = (en) => en) {
   const subagents = ctx.get('subagents')
   if (typeof subagents?.listChildren !== 'function') return undefined
@@ -521,7 +384,6 @@ export async function subagentsText(ctx, sessionId, tr = (en) => en) {
       const selection = values?.modelSelection
       model = (selection?.next ?? selection?.pending ?? selection?.lastUsed)?.model
     } catch {
-      // State falls back to what the live agent says.
     } finally {
       observation?.[Symbol.dispose]?.()
     }
@@ -531,7 +393,6 @@ export async function subagentsText(ctx, sessionId, tr = (en) => en) {
     try {
       events = (await query?.readSurface(row.id))?.events ?? []
     } catch {
-      // No report preview.
     }
     const { state, elapsedMs } = childState({ status: live?.status, timing }, now)
     return { ...row, label: (typeof row.label === 'string' ? row.label.trim() : '') || `subagent ${String(row.id).slice(0, 8)}`, model, state, elapsedMs, report: reportOf(events) }

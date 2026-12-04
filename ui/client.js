@@ -901,7 +901,6 @@ function createComposer({ useWords }) {
           className: "uk-composerAt",
           "aria-label": t("mentionPick"),
           disabled,
-          // Keep focus (and a phone's keyboard) in the text box while the button opens the picker.
           onPointerDown: (event) => event.preventDefault(),
           onClick: openPicker
         }, "@"),

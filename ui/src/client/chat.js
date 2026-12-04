@@ -1,8 +1,3 @@
-/**
- * Chat pieces: a message bubble, the dividers between runs of messages, text
- * with its @mentions marked, and one row of a conversation list. Layout only
- * inside their own box; the page decides the column they sit in.
- */
 import { createElement as h, Fragment } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { splitMentions } from '../chat.js'
@@ -11,7 +6,6 @@ import { formatFull, toTime } from '../time.js'
 const join = (...names) => names.filter(Boolean).join(' ')
 
 export function createChat({ useWords, useNow }) {
-  /** Text with each `@name` marked; names in `me` (lower case) are marked as the reader's own. */
   function MentionText({ text, me }) {
     const mine = new Set((me ?? []).map(name => String(name).toLowerCase()))
     return h(Fragment, null, splitMentions(text).map((part, i) => (part.mention
@@ -19,7 +13,6 @@ export function createChat({ useWords, useNow }) {
       : part.text)))
   }
 
-  /** The time beside a bubble: the clock time today, the date before, the full date on hover. */
   function BubbleTime({ at }) {
     const { locale } = useWords()
     const now = useNow(60000)
@@ -31,11 +24,6 @@ export function createChat({ useWords, useNow }) {
       h('time', { className: 'uk-msgTime', dateTime: new Date(time).toISOString() }, text))
   }
 
-  /**
-   * One message. `side` is 'start' (others) or 'end' (the reader's own); `highlight` marks one
-   * that mentions the reader; `folded` draws a quiet one-line dashed row (something that is over).
-   * `author` and `quote` are nodes or text; `footer` sits under the body (buttons, history).
-   */
   function ChatBubble({ side = 'start', author, quote, time, highlight, folded, footer, id, className, children }) {
     return h('div', {
       id,
@@ -52,12 +40,10 @@ export function createChat({ useWords, useNow }) {
     time && h(BubbleTime, { at: time }))
   }
 
-  /** A line between runs of messages: a day ('muted', a small pill) or where unread starts ('accent', a rule). */
   function ChatDivider({ tone = 'muted', id, children }) {
     return h('div', { id, className: 'uk-chatDivider', 'data-tone': tone === 'accent' ? 'accent' : 'muted', role: 'separator' }, h('span', null, children))
   }
 
-  /** The day a message belongs to, in words: today, yesterday, or the date. */
   function DayLabel({ at }) {
     const { locale } = useWords()
     const now = useNow(60000)
@@ -69,11 +55,6 @@ export function createChat({ useWords, useNow }) {
     return new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(time)
   }
 
-  /**
-   * One conversation in a list. `icon` is a node (a Tile), `dot` a StateDot state shown after the
-   * title, `unread` a count; `quiet` greys the count, `mention` adds an @ mark (someone asked the
-   * reader). The row is a button: `onClick`, `active` for the open one.
-   */
   function ConversationRow({ icon, title, dot, preview, time, unread, quiet, mention, active, onClick, id }) {
     const { t } = useWords()
     const count = unread > 99 ? '99+' : unread > 0 ? String(unread) : ''

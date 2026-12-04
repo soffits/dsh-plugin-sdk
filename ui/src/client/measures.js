@@ -1,12 +1,7 @@
-/**
- * Small measures: a ring, a sparkline and a progress bar, in one look and
- * drawn in data tones.
- */
 import { createElement as h, useLayoutEffect, useState } from 'react'
 import { share, sparkPath, toneColor } from '../shapes.js'
 import { toTime } from '../time.js'
 
-/** A callback ref and its element's content width, kept current as it resizes. */
 export function useWidth() {
   const [element, setElement] = useState(null)
   const [width, setWidth] = useState(0)
@@ -19,16 +14,6 @@ export function useWidth() {
   return [setElement, width]
 }
 
-/**
- * A ring filled to `value` of `max`, with anything in its middle (a count, "4 of 24").
- * @param {object} props
- * @param {number} props.value
- * @param {number} props.max
- * @param {number} [props.size] - px (default 54)
- * @param {number} [props.stroke] - px (default size / 9)
- * @param {string} [props.tone] - default accent
- * @param {string} [props.label] - what it measures, for screen readers
- */
 export function Ring({ value, max, size = 54, stroke, tone = 'accent', label, children }) {
   const width = stroke ?? Math.max(3, Math.round(size / 9))
   const r = (size - width) / 2
@@ -44,19 +29,6 @@ export function Ring({ value, max, size = 54, stroke, tone = 'accent', label, ch
     children !== undefined && h('span', { className: 'uk-ringText' }, children))
 }
 
-/**
- * A sparkline. Without `width` it fills its box. Null values leave a gap.
- * @param {object} props
- * @param {Array<number | null>} props.values
- * @param {string} [props.tone] - default accent
- * @param {number} [props.height] - px (default 24)
- * @param {number} [props.width] - px; omit to fill the box
- * @param {boolean} [props.area] - shade under the line
- * @param {boolean} [props.dot] - mark the last point (default true)
- * @param {number} [props.min] - fix the scale's bottom
- * @param {number} [props.max] - fix the scale's top
- * @param {string} [props.label] - what it shows, for screen readers
- */
 export function Spark({ values, tone = 'accent', height = 24, width, area = false, dot = true, min, max, label }) {
   const [ref, measured] = useWidth()
   const w = width ?? measured
@@ -69,7 +41,6 @@ export function Spark({ values, tone = 'accent', height = 24, width, area = fals
       dot && h('circle', { cx: path.last[0], cy: path.last[1], r: 2.6, fill: color, className: 'uk-sparkDot' })))
 }
 
-/** A bar filled to `part` (0–1), with optional things on either side. */
 function Bar({ part, tone, start, end, label }) {
   const bar = h('span', { className: 'uk-progressTrack', role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(part * 100) },
     h('span', { className: 'uk-progressFill', style: { width: `${(part * 100).toFixed(1)}%`, background: toneColor(tone) } }))
@@ -85,19 +56,6 @@ export function createProgress({ useNow }) {
     return h(Bar, { ...rest, part: share(now - toTime(from), toTime(to) - toTime(from)) })
   }
 
-  /**
-   * A bar filled to `value` of `max`, or through time from `from` to `to` (ISO), ticking.
-   * `start` and `end` sit on either side of the bar (text, or a node such as a TimeUntil).
-   * @param {object} props
-   * @param {number} [props.value]
-   * @param {number} [props.max]
-   * @param {string} [props.from]
-   * @param {string} [props.to]
-   * @param {string} [props.tone] - default accent
-   * @param {*} [props.start]
-   * @param {*} [props.end]
-   * @param {string} [props.label] - what it measures, for screen readers
-   */
   function Progress({ value, max, from, to, tone = 'accent', start, end, label }) {
     if (from !== undefined && to !== undefined) return h(TimedBar, { from, to, tone, start, end, label })
     return h(Bar, { part: share(value, max), tone, start, end, label })

@@ -1,5 +1,3 @@
-/** Styles. Colours only through DSH theme tokens, so light and dark follow the Web UI. */
-
 export const STYLE_ID = 'dsh-ui-kit-style'
 
 const ACCENT = 'var(--dsw-alias-state-business-primary)'

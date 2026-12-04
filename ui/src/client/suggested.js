@@ -1,13 +1,6 @@
-/**
- * The slot for suggested next steps under a card or an item: a quiet
- * "Suggested" mark and the steps themselves, drawn by the SDK's actions part (`ctx.uiActions`)
- * (which records the press and starts the step). Nothing shows without steps,
- * or while that plugin isn't there.
- */
 import { createElement as h, useSyncExternalStore } from 'react'
 import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 
-/** ctx.uiActions once it is there; null before, or without the plugin. */
 export function createActionsStore() {
   let value = null
   const listeners = new Set()
@@ -19,13 +12,6 @@ export function createActionsStore() {
 }
 
 export function createSuggested({ useWords, actionsStore }) {
-  /**
-   * @param {object} props
-   * @param {object[]} props.actions - the item's actions as its data declares them; only `step` ones show here
-   * @param {object} [props.about] - what the item is (dsh-ui-actions' `about`)
-   * @param {Record<string, string>} [props.states] - press state by action id
-   * @param {(action: object, extra: object) => Promise<unknown>} props.onPress - the offering plugin's press handler
-   */
   function Suggested({ actions, about, states, onPress }) {
     const { t } = useWords()
     const uiActions = useSyncExternalStore(actionsStore.subscribe, actionsStore.get)

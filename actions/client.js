@@ -407,11 +407,9 @@ ${prompt}`;
 function createPending() {
   let requests = [];
   return {
-    /** @param {{ draft: string }} request */
     add(request, now = Date.now()) {
       requests = [...requests.filter((row) => now - row.at < PENDING_MS), { ...request, at: now }];
     },
-    /** The fresh request this draft is, removed so it converts once; or undefined. */
     take(draft, now = Date.now()) {
       requests = requests.filter((row) => now - row.at < PENDING_MS);
       const index = requests.findIndex((row) => sameDraft(row.draft, draft));
@@ -528,10 +526,6 @@ function createSources() {
   };
   const resolve = (entry) => entry === void 0 ? void 0 : { name: typeof entry.name === "function" ? entry.name() : entry.name, icon: entry.icon };
   return {
-    /**
-     * @param {{ id: string, name: string | (() => string), icon?: Function }} source - `id` is the package name; `icon` a component taking `{ size }`
-     * @returns {() => void} unregisters
-     */
     register(source) {
       if (typeof source?.id !== "string" || source.id === "") throw new TypeError("registerSource needs an id (the package name)");
       const entry = { name: source.name, icon: source.icon };

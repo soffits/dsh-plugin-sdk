@@ -1,8 +1,3 @@
-/**
- * A small Server-Sent Events reader for streams that arrive as text chunks
- * (the page transport's fetch), with the same result as EventSource for the
- * parts a plugin uses: `data` lines joined, comments and other fields ignored.
- */
 export function createSseParser(onData) {
   let buffer = ''
   let data = []
@@ -33,7 +28,6 @@ export function createSseParser(onData) {
   }
 }
 
-/** Seconds to wait before reconnect attempt `attempt` (0-based): 1, 2, 4 … up to 30, with a little jitter. */
 export function backoff(attempt, random = Math.random) {
   return Math.min(30, 2 ** attempt) * (0.8 + random() * 0.4)
 }
