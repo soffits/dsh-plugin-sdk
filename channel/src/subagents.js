@@ -4,7 +4,9 @@ const EDIT_DELAY_MS = 1500
 const TICK_MS = 60_000
 const MAX_DEPTH = 8
 const LIST_LIMIT = 8
-const MAX_LINES = 25
+const FULL_LIMIT = 6
+const LINE_CAP = 6
+const NAME_MAX = 28
 const LABEL_MAX = 60
 const REPORT_MAX = 240
 
@@ -31,35 +33,55 @@ function reasonText(stopReason) {
   return String(stopReason).replace(/[_-]+/gu, ' ')
 }
 
+function isFailed(entry) {
+  return entry.endedAt !== undefined && failed(entry.stopReason)
+}
+
+function isDone(entry) {
+  return entry.endedAt !== undefined && !failed(entry.stopReason)
+}
+
+function boardLine(entry, now, withModel) {
+  const indent = entry.depth > 1 ? `${'  '.repeat(entry.depth - 2)}↳ ` : ''
+  const parts = [clip(entry.label, NAME_MAX)]
+  if (withModel && entry.model) parts.push(entry.model)
+  if (entry.endedAt === undefined) {
+    parts.push(formatElapsed(now - entry.startedAt, false))
+    return `${indent}⏳ ${parts.join(' · ')}`
+  }
+  parts.push(formatElapsed(entry.endedAt - entry.startedAt, true))
+  if (failed(entry.stopReason)) parts.push(reasonText(entry.stopReason))
+  return `${indent}${failed(entry.stopReason) ? '✗' : '✓'} ${parts.join(' · ')}`
+}
+
 export function boardText(entries, now, tr = (en) => en) {
   const running = entries.filter((entry) => entry.endedAt === undefined).length
-  const failures = entries.filter((entry) => entry.endedAt !== undefined && failed(entry.stopReason)).length
+  const failures = entries.filter(isFailed).length
   const total = entries.length
-  const noun = tr(total === 1 ? 'subagent' : 'subagents', 'субагент(ов)')
+  const models = new Set(entries.map((entry) => entry.model).filter(Boolean))
+  const sharedModel = models.size === 1 ? [...models][0] : ''
+  const noun = tr(total === 1 ? 'subagent' : 'subagents', 'субагент(ов)', '个子代理')
   let head
-  if (running > 0) head = `🤖 ${total} ${noun} · ${running} ${tr('running', 'работают')}`
-  else if (failures > 0) head = `🤖 ${total} ${noun} · ${tr('done', 'готово')}, ${failures} ${tr('failed', 'с ошибкой')}`
-  else head = `🤖 ${total} ${noun} · ${tr('all done', 'все готовы')}`
-  const lines = entries.map((entry) => {
-    const indent = entry.depth > 1 ? `${'  '.repeat(entry.depth - 2)}↳ ` : ''
-    const parts = [clip(entry.label, LABEL_MAX)]
-    if (entry.model) parts.push(entry.model)
-    if (entry.endedAt === undefined) {
-      parts.push(formatElapsed(now - entry.startedAt, false))
-      return `${indent}⏳ ${parts.join(' · ')}`
-    }
-    parts.push(formatElapsed(entry.endedAt - entry.startedAt, true))
-    if (failed(entry.stopReason)) parts.push(reasonText(entry.stopReason))
-    return `${indent}${failed(entry.stopReason) ? '✗' : '✓'} ${parts.join(' · ')}`
+  if (running > 0) head = `🤖 ${total} ${noun} · ${running} ${tr('running', 'работают', '运行中')}`
+  else if (failures > 0) head = `🤖 ${total} ${noun} · ${tr('done', 'готово', '已结束')}, ${failures} ${tr('failed', 'с ошибкой', '失败')}`
+  else head = `🤖 ${total} ${noun} · ${tr('all done', 'все готовы', '全部完成')}`
+  if (sharedModel) head += ` · ${sharedModel}`
+  const folded = total > FULL_LIMIT
+  const listed = []
+  entries.forEach((entry, index) => {
+    if (!folded || !isDone(entry)) listed.push(index)
   })
-  if (lines.length > MAX_LINES) {
-    const keep = new Set()
-    entries.forEach((entry, index) => { if (entry.endedAt === undefined) keep.add(index) })
-    for (let index = entries.length - 1; index >= 0 && keep.size < MAX_LINES - 1; index -= 1) keep.add(index)
-    const folded = lines.length - keep.size
-    const shown = lines.filter((_line, index) => keep.has(index))
-    return [head, `… ${folded} ${tr('earlier finished', 'завершённых ранее')}`, ...shown].join('\n')
+  const foldedDone = total - listed.length
+  let visible = listed
+  if (listed.length > LINE_CAP) {
+    const rank = (index) => (entries[index].endedAt === undefined ? 0 : 1)
+    const keep = new Set([...listed].sort((left, right) => rank(left) - rank(right) || left - right).slice(0, LINE_CAP))
+    visible = listed.filter((index) => keep.has(index))
   }
+  const lines = visible.map((index) => boardLine(entries[index], now, !sharedModel))
+  const hidden = listed.length - visible.length
+  if (hidden > 0) lines.push(tr(`+${hidden} more`, `+${hidden} ещё`, `另有 ${hidden} 个`))
+  if (foldedDone > 0 && listed.length > 0) lines.push(tr(`✓ ${foldedDone} done`, `✓ ${foldedDone} готово`, `✓ ${foldedDone} 个已完成`))
   return [head, ...lines].join('\n')
 }
 
@@ -116,26 +138,27 @@ export function childState({ status, timing }, now) {
 function ageText(createdAt, now, tr = (en) => en) {
   if (!Number.isFinite(createdAt)) return ''
   const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000))
-  if (minutes < 1) return tr('just now', 'только что')
-  if (minutes < 60) return tr(`${minutes}m ago`, `${minutes} мин назад`)
+  if (minutes < 1) return tr('just now', 'только что', '刚刚')
+  if (minutes < 60) return tr(`${minutes}m ago`, `${minutes} мин назад`, `${minutes} 分钟前`)
   const hours = Math.floor(minutes / 60)
-  if (hours < 48) return tr(`${hours}h ago`, `${hours} ч назад`)
-  return tr(`${Math.floor(hours / 24)}d ago`, `${Math.floor(hours / 24)} дн назад`)
+  if (hours < 48) return tr(`${hours}h ago`, `${hours} ч назад`, `${hours} 小时前`)
+  const days = Math.floor(hours / 24)
+  return tr(`${days}d ago`, `${days} дн назад`, `${days} 天前`)
 }
 
 const STATE_ICONS = { running: '⏳', done: '✓', failed: '✗', interrupted: '⚠️', idle: '•' }
 
 export function agentsListText(rows, total, now, tr = (en) => en) {
-  if (rows.length === 0) return tr('This session has started no subagents.', 'Эта сессия не запускала субагентов.')
+  if (rows.length === 0) return tr('This session has started no subagents.', 'Эта сессия не запускала субагентов.', '这个会话还没有启动过子代理。')
   const head = total > rows.length
-    ? tr(`🤖 Subagents (latest ${rows.length} of ${total}):`, `🤖 Субагенты (последние ${rows.length} из ${total}):`)
-    : tr('🤖 Subagents:', '🤖 Субагенты:')
+    ? tr(`🤖 Subagents (latest ${rows.length} of ${total}):`, `🤖 Субагенты (последние ${rows.length} из ${total}):`, `🤖 子代理（最近 ${rows.length} 个，共 ${total} 个）：`)
+    : tr('🤖 Subagents:', '🤖 Субагенты:', '🤖 子代理：')
   const states = {
-    running: tr('running', 'работает'),
-    done: tr('done', 'готово'),
-    failed: tr('failed', 'ошибка'),
-    interrupted: tr('interrupted', 'прерван'),
-    idle: tr('idle', 'ожидает'),
+    running: tr('running', 'работает', '运行中'),
+    done: tr('done', 'готово', '已完成'),
+    failed: tr('failed', 'ошибка', '失败'),
+    interrupted: tr('interrupted', 'прерван', '已中断'),
+    idle: tr('idle', 'ожидает', '空闲'),
   }
   const blocks = rows.map((row) => {
     const indent = row.depth > 1 ? '↳ ' : ''
@@ -280,25 +303,32 @@ export function createAgentBoards(deps) {
     const entry = {
       id: info.id,
       parentId,
-      label: tr(`subagent ${info.id.slice(0, 8)}`, `субагент ${info.id.slice(0, 8)}`),
+      label: tr(`subagent ${info.id.slice(0, 8)}`, `субагент ${info.id.slice(0, 8)}`, `子代理 ${info.id.slice(0, 8)}`),
       labelKnown: false,
       model: '',
       depth,
+      runId: info.runId ?? info.id,
       startedAt: now(),
       endedAt: undefined,
       stopReason: undefined,
     }
-    board.entries.set(info.runId ?? info.id, entry)
+    const earlier = board.entries.get(info.id)
+    if (earlier !== undefined) {
+      entry.label = earlier.label
+      entry.labelKnown = earlier.labelKnown
+      entry.model = earlier.model
+    }
+    board.entries.set(info.id, entry)
     schedule(board)
     const model = await Promise.resolve(modelOf(info.id)).catch(() => undefined)
     if (typeof model === 'string' && model.length > 0) entry.model = model
   }
 
   function onEnd(info) {
-    const key = info?.runId ?? info?.id
     for (const board of open.values()) {
-      const entry = board.entries.get(key)
+      const entry = board.entries.get(info?.id)
       if (entry === undefined || entry.endedAt !== undefined) continue
+      if (entry.runId !== (info.runId ?? info.id)) continue
       entry.endedAt = now()
       entry.stopReason = info.stopReason
       schedule(board)
@@ -341,7 +371,7 @@ export async function collectSubagents(listChildren, rootId, isRunning, limit = 
     for (const child of recent) {
       if (seen.has(child.id)) continue
       seen.add(child.id)
-      found.push({ id: child.id, label: child.label, createdAt: child.createdAt, depth })
+      found.push({ id: child.id, label: childName(child), createdAt: child.createdAt, depth })
     }
     for (const child of recent) {
       if (child.mode === 'external' || depth >= MAX_DEPTH) continue
@@ -358,19 +388,36 @@ export async function collectSubagents(listChildren, rootId, isRunning, limit = 
   return { rows, total: found.length }
 }
 
+function childName(child) {
+  for (const value of [child?.name, child?.label]) {
+    if (typeof value === 'string' && value.trim().length > 0) return value.trim()
+  }
+  return undefined
+}
+
+async function readChildren(ctx, parentId) {
+  const query = ctx.get('sessionQuery')
+  if (typeof parentId !== 'string' || typeof query?.observeSession !== 'function') return []
+  let observation
+  try {
+    observation = await query.observeSession(parentId)
+    const catalog = observation?.projections?.values?.subagentCatalog
+    return Array.isArray(catalog) ? [...catalog] : []
+  } finally {
+    observation?.[Symbol.dispose]?.()
+  }
+}
+
 export async function subagentLabel(ctx, parentId, childId) {
-  if (typeof parentId !== 'string') return undefined
-  const children = await ctx.get('subagents')?.listChildren(parentId).catch(() => undefined)
-  const label = Array.isArray(children) ? children.find((child) => child.id === childId)?.label : undefined
-  return typeof label === 'string' && label.trim().length > 0 ? label.trim() : undefined
+  const children = await readChildren(ctx, parentId).catch(() => undefined)
+  return childName(children?.find((child) => child.id === childId))
 }
 
 export async function subagentsText(ctx, sessionId, tr = (en) => en) {
-  const subagents = ctx.get('subagents')
-  if (typeof subagents?.listChildren !== 'function') return undefined
+  if (typeof ctx.get('sessionQuery')?.observeSession !== 'function') return undefined
   const agents = ctx.get('agents')
   const isRunning = (id) => agents?.get(id)?.status === 'running'
-  const { rows, total } = await collectSubagents((id) => subagents.listChildren(id), sessionId, isRunning)
+  const { rows, total } = await collectSubagents((id) => readChildren(ctx, id), sessionId, isRunning)
   const now = Date.now()
   const query = ctx.get('sessionQuery')
   const detailed = await Promise.all(rows.map(async (row) => {
@@ -395,7 +442,7 @@ export async function subagentsText(ctx, sessionId, tr = (en) => en) {
     } catch {
     }
     const { state, elapsedMs } = childState({ status: live?.status, timing }, now)
-    return { ...row, label: (typeof row.label === 'string' ? row.label.trim() : '') || `subagent ${String(row.id).slice(0, 8)}`, model, state, elapsedMs, report: reportOf(events) }
+    return { ...row, label: row.label || tr(`subagent ${String(row.id).slice(0, 8)}`, `субагент ${String(row.id).slice(0, 8)}`, `子代理 ${String(row.id).slice(0, 8)}`), model, state, elapsedMs, report: reportOf(events) }
   }))
   return agentsListText(detailed, total, now, tr)
 }

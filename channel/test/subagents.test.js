@@ -12,32 +12,69 @@ test('elapsed times: whole minutes while running, seconds once finished', () => 
   assert.equal(formatElapsed(3_900_000, true), '1h 5m')
 })
 
-test('the board lists each subagent with model and time, and marks failures', () => {
+const kid = (label, extra = {}) => ({ label, model: '', depth: 1, startedAt: 0, endedAt: undefined, stopReason: undefined, ...extra })
+
+test('the board lists each subagent with time, and marks failures; a shared model is named once', () => {
   const start = 1_000_000
   const entries = [
-    { label: 'Research prices', model: 'claude-opus-5-5', depth: 1, startedAt: start, endedAt: start + 134_000, stopReason: 'completed' },
-    { label: 'Check stock', model: 'deepseek-flash', depth: 2, startedAt: start, endedAt: start + 20_000, stopReason: 'max_tokens' },
-    { label: 'Compare reviews', model: '', depth: 1, startedAt: start, endedAt: undefined, stopReason: undefined },
+    kid('Research prices', { model: 'claude-opus-5-5', startedAt: start, endedAt: start + 134_000, stopReason: 'completed' }),
+    kid('Check stock', { model: 'claude-opus-5-5', depth: 2, startedAt: start, endedAt: start + 20_000, stopReason: 'max_tokens' }),
+    kid('Compare reviews', { model: 'claude-opus-5-5', startedAt: start }),
   ]
   assert.equal(boardText(entries, start + 185_000), [
-    '🤖 3 subagents · 1 running',
-    '✓ Research prices · claude-opus-5-5 · 2m 14s',
-    '↳ ✗ Check stock · deepseek-flash · 20s · max tokens',
+    '🤖 3 subagents · 1 running · claude-opus-5-5',
+    '✓ Research prices · 2m 14s',
+    '↳ ✗ Check stock · 20s · max tokens',
     '⏳ Compare reviews · 3m',
   ].join('\n'))
   entries[2].endedAt = start + 200_000
   entries[2].stopReason = 'completed'
-  assert.equal(boardText(entries, start + 300_000).split('\n')[0], '🤖 3 subagents · done, 1 failed')
-  assert.equal(boardText([entries[0]], start).split('\n')[0], '🤖 1 subagent · all done')
+  assert.equal(boardText(entries, start + 300_000).split('\n')[0], '🤖 3 subagents · done, 1 failed · claude-opus-5-5')
+  assert.equal(boardText([{ ...entries[0], model: '' }], start), '🤖 1 subagent · all done\n✓ Research prices · 2m 14s')
 })
 
-test('a long board folds its oldest finished lines and keeps running ones', () => {
-  const entries = Array.from({ length: 40 }, (_, index) => ({ label: `job ${index}`, model: '', depth: 1, startedAt: 0, endedAt: index === 0 ? undefined : 1000, stopReason: 'completed' }))
+test('lines carry their own model when the subagents run on different ones', () => {
+  const entries = [kid('One', { model: 'model-a' }), kid('Two', { model: 'model-b' })]
+  assert.equal(boardText(entries, 0), '🤖 2 subagents · 2 running\n⏳ One · model-a · <1m\n⏳ Two · model-b · <1m')
+})
+
+test('many subagents fold the finished ones into one line and keep running and failed lines', () => {
+  const entries = Array.from({ length: 12 }, (_, index) => kid(`job ${index}`, { model: 'm', endedAt: 1000, stopReason: 'completed' }))
+  entries[3] = kid('job 3', { model: 'm' })
+  entries[7] = kid('job 7', { model: 'm', endedAt: 1000, stopReason: 'cancelled' })
+  assert.equal(boardText(entries, 61_000), [
+    '🤖 12 subagents · 1 running · m',
+    '⏳ job 3 · 1m',
+    '✗ job 7 · 1s · cancelled',
+    '✓ 10 done',
+  ].join('\n'))
+})
+
+test('a finished crowd is just the header, so the card stays small', () => {
+  const entries = Array.from({ length: 9 }, (_, index) => kid(`job ${index}`, { model: 'm', endedAt: 1000, stopReason: 'completed' }))
+  assert.equal(boardText(entries, 5000), '🤖 9 subagents · all done · m')
+})
+
+test('the card shows at most six lines, running ones first, and says how many are left out', () => {
+  const entries = Array.from({ length: 10 }, (_, index) => kid(`job ${index}`, { endedAt: index < 3 ? 1000 : undefined, stopReason: index < 3 ? 'error' : undefined }))
   const lines = boardText(entries, 1000).split('\n')
-  assert.ok(lines.length <= 27, `${lines.length} lines`)
-  assert.match(lines[1], /^… \d+ earlier finished$/u)
-  assert.ok(lines.includes('⏳ job 0 · <1m'), 'the running line stays')
-  assert.equal(lines.at(-1), '✓ job 39 · 1s')
+  assert.equal(lines.length, 1 + 6 + 1)
+  assert.equal(lines[0], '🤖 10 subagents · 7 running')
+  assert.deepEqual(lines.slice(1, 7), ['3', '4', '5', '6', '7', '8'].map((n) => `⏳ job ${n} · <1m`))
+  assert.equal(lines.at(-1), '+4 more')
+})
+
+test('long names are clipped and the card speaks all three bot languages', () => {
+  const entries = [kid('a-very-long-agent-name-that-would-wrap-on-a-phone-screen', { startedAt: 0 }), kid('b', { endedAt: 5000, stopReason: 'error' })]
+  const english = boardText(entries, 0)
+  assert.match(english.split('\n')[1], /^⏳ .{27}… · <1m$/u)
+  const russian = boardText(entries, 0, (_en, ru) => ru)
+  assert.match(russian.split('\n')[0], /^🤖 2 субагент\(ов\) · 1 работают$/u)
+  const chinese = boardText(entries, 0, (en, _ru, zh) => zh ?? en)
+  assert.equal(chinese.split('\n')[0], '🤖 2 个子代理 · 1 运行中')
+  const crowd = Array.from({ length: 9 }, (_, index) => kid(`j${index}`, { endedAt: index === 0 ? undefined : 1, stopReason: 'completed' }))
+  assert.equal(boardText(crowd, 0, (en, _ru, zh) => zh ?? en).split('\n').at(-1), '✓ 8 个已完成')
+  assert.equal(boardText(crowd, 0, (_en, ru) => ru).split('\n').at(-1), '✓ 8 готово')
 })
 
 test('the last report is the newest message sent to the parent or tool-free answer', () => {
@@ -135,16 +172,16 @@ test('subagents share one status card, edited as they start and finish', async (
     await t.boards.onStart({ runId: 'r2', id: 'b' })
     await wait(60)
     assert.equal(t.posts.length, 1, 'starts close together share one message')
-    assert.equal(t.posts[0].text, '🤖 2 subagents · 2 running\n⏳ Research prices · claude-opus-5-5 · <1m\n⏳ Check stock · claude-opus-5-5 · <1m')
+    assert.equal(t.posts[0].text, '🤖 2 subagents · 2 running · claude-opus-5-5\n⏳ Research prices · <1m\n⏳ Check stock · <1m')
     t.advance(30_000)
     t.boards.onEnd({ runId: 'r1', id: 'a', stopReason: 'completed' })
     await wait(60)
     assert.equal(t.edits.length, 1)
     assert.equal(t.edits[0].id, t.posts[0].id)
-    assert.equal(t.edits[0].text, '🤖 2 subagents · 1 running\n✓ Research prices · claude-opus-5-5 · 30s\n⏳ Check stock · claude-opus-5-5 · <1m')
+    assert.equal(t.edits[0].text, '🤖 2 subagents · 1 running · claude-opus-5-5\n✓ Research prices · 30s\n⏳ Check stock · <1m')
     t.boards.onEnd({ runId: 'r2', id: 'b', stopReason: 'cancelled' })
     await wait(60)
-    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · done, 1 failed\n✓ Research prices · claude-opus-5-5 · 30s\n✗ Check stock · claude-opus-5-5 · 30s · cancelled')
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · done, 1 failed · claude-opus-5-5\n✓ Research prices · 30s\n✗ Check stock · 30s · cancelled')
     assert.equal(t.boards.boards.size, 0, 'a finished card is frozen')
     t.child('c', 'root', 'Summarize')
     await t.boards.onStart({ runId: 'r3', id: 'c' })
@@ -167,7 +204,7 @@ test('nested subagents join their ancestor\'s board, even after the turn ended',
     await t.boards.onStart({ runId: 'r2', id: 'g' })
     await wait(60)
     assert.equal(t.posts.length, 1)
-    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running\n⏳ Plan the trip · claude-opus-5-5 · <1m\n↳ ⏳ Find flights · claude-opus-5-5 · <1m')
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running · claude-opus-5-5\n⏳ Plan the trip · <1m\n↳ ⏳ Find flights · <1m')
   } finally {
     t.boards.dispose()
   }
@@ -200,13 +237,13 @@ test('subagents started in later turns join the running card instead of opening 
     await t.boards.onStart({ runId: 'r2', id: 'b' })
     await wait(60)
     assert.equal(t.posts.length, 1, 'one card per topic')
-    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running\n⏳ Long research · claude-opus-5-5 · <1m\n⏳ Quick check · claude-opus-5-5 · <1m')
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running · claude-opus-5-5\n⏳ Long research · <1m\n⏳ Quick check · <1m')
     t.topic.busy = false
     t.child('c', 'root', 'Background sweep')
     await t.boards.onStart({ runId: 'r3', id: 'c' })
     await wait(60)
     assert.equal(t.posts.length, 1)
-    assert.match(t.edits.at(-1).text, /^🤖 3 subagents · 3 running\n/u)
+    assert.match(t.edits.at(-1).text, /^🤖 3 subagents · 3 running · claude-opus-5-5\n/u)
   } finally {
     t.boards.dispose()
   }
@@ -250,7 +287,7 @@ test('a finished card stays where it is as the final state', async () => {
     await wait(60)
     assert.equal(t.posts.length, 1)
     assert.equal(t.removed.length, 0)
-    assert.match(t.edits.at(-1).text, /^🤖 1 subagent · all done\n✓ Research prices/u)
+    assert.match(t.edits.at(-1).text, /^🤖 1 subagent · all done · claude-opus-5-5\n✓ Research prices/u)
     t.boards.noteMessage(t.topic.key, t.posts[0].id + 2)
     await wait(60)
     assert.equal(t.posts.length, 1)
@@ -273,11 +310,11 @@ test('a nested subagent is listed right under its parent, indented', async () =>
     await t.boards.onStart({ runId: 'r4', id: 'h' })
     await wait(60)
     assert.equal(t.posts.at(-1).text, [
-      '🤖 4 subagents · 4 running',
-      '⏳ Plan the trip · claude-opus-5-5 · <1m',
-      '↳ ⏳ Find flights · claude-opus-5-5 · <1m',
-      '  ↳ ⏳ Compare fares · claude-opus-5-5 · <1m',
-      '⏳ Check the budget · claude-opus-5-5 · <1m',
+      '🤖 4 subagents · 4 running · claude-opus-5-5',
+      '⏳ Plan the trip · <1m',
+      '↳ ⏳ Find flights · <1m',
+      '  ↳ ⏳ Compare fares · <1m',
+      '⏳ Check the budget · <1m',
     ].join('\n'))
   } finally {
     t.boards.dispose()
@@ -323,6 +360,55 @@ test('a deleted status message is replaced; a failed edit waits for the next cha
   }
 })
 
+test('a subagent that runs again keeps one line, with the time of its current run', async () => {
+  const t = makeBoards()
+  try {
+    t.child('a', 'root', 'burrow')
+    t.child('b', 'root', 'nx2a-mac')
+    await t.boards.onStart({ runId: 'r1', id: 'a' })
+    await t.boards.onStart({ runId: 'r2', id: 'b' })
+    t.advance(120_000)
+    t.boards.onEnd({ runId: 'r1', id: 'a', stopReason: 'completed' })
+    await wait(60)
+    t.advance(60_000)
+    await t.boards.onStart({ runId: 'r3', id: 'a' })
+    await wait(60)
+    assert.equal(t.posts.length, 1)
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 2 running · claude-opus-5-5\n⏳ burrow · <1m\n⏳ nx2a-mac · 3m')
+    t.boards.onEnd({ runId: 'r1', id: 'a', stopReason: 'cancelled' })
+    t.advance(30_000)
+    t.boards.onEnd({ runId: 'r3', id: 'a', stopReason: 'completed' })
+    await wait(60)
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 1 running · claude-opus-5-5\n✓ burrow · 30s\n⏳ nx2a-mac · 3m')
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('sixteen runs of five subagents are still five lines', async () => {
+  const t = makeBoards()
+  try {
+    const names = ['burrow', 'nx2a-mac', 'prices', 'stock', 'reviews']
+    names.forEach((name, index) => t.child(`k${index}`, 'root', name))
+    await t.boards.onStart({ runId: 'anchor', id: 'k4' })
+    for (let run = 0; run < 4; run += 1) {
+      for (let index = 0; index < 4; index += 1) {
+        await t.boards.onStart({ runId: `r${run}-${index}`, id: `k${index}` })
+        t.boards.onEnd({ runId: `r${run}-${index}`, id: `k${index}`, stopReason: 'completed' })
+        await wait(5)
+      }
+    }
+    await t.boards.onStart({ runId: 'last', id: 'k0' })
+    await wait(60)
+    const lines = (t.edits.at(-1)?.text ?? t.posts.at(-1).text).split('\n')
+    assert.equal(lines.length, 1 + 5)
+    assert.equal(lines[0], '🤖 5 subagents · 2 running · claude-opus-5-5')
+    assert.equal(lines.filter((line) => line.includes('burrow')).length, 1)
+  } finally {
+    t.boards.dispose()
+  }
+})
+
 test('a label missing at start is read again before the next edit', async () => {
   const t = makeBoards()
   try {
@@ -339,23 +425,43 @@ test('a label missing at start is read again before the next edit', async () => 
   }
 })
 
-test('/agents reads labels, state, model and the last report from the Host', async () => {
-  const children = { root: [{ id: 'kid-1', label: ' Check prices ', createdAt: 1 }, { id: 'kid-2', label: '', createdAt: 2 }] }
+test('a subagent is shown by the name it was created with, else its task label, else its id', async () => {
+  const catalogs = { root: [
+    { id: 'kid-1', mode: 'continuable', name: 'nx2a-mac', label: 'Check the mac build', createdAt: 1 },
+    { id: 'kid-2', mode: 'one-shot', label: ' Check prices ', createdAt: 2 },
+    { id: 'kid-3', mode: 'one-shot', createdAt: 3 },
+  ] }
+  const disposed = []
+  const ctx = {
+    get: (name) => ({
+      sessionQuery: {
+        observeSession: async (id) => ({ projections: { values: { subagentCatalog: catalogs[id] ?? [] } }, [Symbol.dispose]() { disposed.push(id) } }),
+      },
+    })[name],
+  }
+  assert.equal(await subagentLabel(ctx, 'root', 'kid-1'), 'nx2a-mac')
+  assert.equal(await subagentLabel(ctx, 'root', 'kid-2'), 'Check prices')
+  assert.equal(await subagentLabel(ctx, 'root', 'kid-3'), undefined)
+  assert.equal(await subagentLabel(ctx, 'root', 'unknown'), undefined)
+  assert.equal(await subagentLabel(ctx, undefined, 'kid-1'), undefined)
+  assert.equal(await subagentLabel({ get: () => undefined }, 'root', 'kid-1'), undefined)
+  assert.deepEqual(disposed, ['root', 'root', 'root', 'root'])
+})
+
+test('/agents reads names, state, model and the last report from the Host', async () => {
+  const children = { root: [{ id: 'kid-1', mode: 'continuable', name: 'burrow', label: ' Check prices ', createdAt: 1 }, { id: 'kid-2', mode: 'one-shot', label: '', createdAt: 2 }] }
   const surfaces = { 'kid-1': [{ type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Found three offers.' }] } } }] }
   const ctx = {
     get: (name) => ({
-      subagents: { listChildren: async (id) => children[id] ?? [] },
       agents: { get: (id) => (id === 'kid-2' ? { status: 'running', model: { current: () => ({ model: 'model-b' }) } } : undefined) },
       sessionQuery: {
-        observeSession: async (id) => ({ projections: { values: id === 'kid-1' ? { subagentTiming: { settledMs: 65_000, lastTurnCompleted: true }, modelSelection: { lastUsed: { model: 'model-a' } } } : {} } }),
+        observeSession: async (id) => ({ projections: { values: id === 'kid-1' ? { subagentTiming: { settledMs: 65_000, lastTurnCompleted: true }, modelSelection: { lastUsed: { model: 'model-a' } } } : id === 'root' ? { subagentCatalog: children.root } : {} }, [Symbol.dispose]() {} }),
         readSurface: async (id) => ({ events: surfaces[id] ?? [] }),
       },
     })[name],
   }
-  assert.equal(await subagentLabel(ctx, 'root', 'kid-1'), 'Check prices')
-  assert.equal(await subagentLabel(ctx, 'root', 'kid-2'), undefined)
   const text = await subagentsText(ctx, 'root')
   assert.match(text, /⏳ subagent kid-2\n {3}running · model-b/u)
-  assert.match(text, /✓ Check prices\n {3}done · model-a · 1m 5s · .*\n {3}“Found three offers\.”/u)
+  assert.match(text, /✓ burrow\n {3}done · model-a · 1m 5s · .*\n {3}“Found three offers\.”/u)
   assert.equal(await subagentsText({ get: () => undefined }, 'root'), undefined)
 })
