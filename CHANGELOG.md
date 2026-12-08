@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- The subagent status card is one line per subagent, not per run: a subagent that runs again updates its line (time of the current run) instead of adding another. It shows the name the subagent was created with (its task label when it has no name), and the model once in the header when they all share one. With more than six, finished ones fold into one `✓ N done` line, failed and running ones stay (running first), at most six lines show and `+N more` says how many are left out. A card whose subagents all finished is the header alone.
+- Names were never found on current DSH: the catalog is read through `sessionQuery` (`subagentCatalog`) instead of `subagents.listChildren`, which DSH no longer has, so the card showed `subagent <id>` and `/agents` answered nothing. Both work again.
+- The card, `/agents` and its ages have Chinese texts: a `tr(en, ru, zh)` given to `createAgentBoards`, `boardText`, `agentsListText` and `subagentsText` receives the Chinese text as its third argument.
+
 ## 0.2.1
 
 - The voice note the model reads (`transcribed by the speech-to-text service`) and its error no longer name the harness, so they read the same on any harness.
