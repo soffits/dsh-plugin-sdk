@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -80,9 +80,15 @@ test('the client names no language and no assistant', () => {
   assert.doesNotMatch(source, /\b(?:Sakina|Claude|assistant name)\b/i)
 })
 
-test('everything the kit takes from DSH’s own components exists in the oldest DSH it supports', () => {
-  const shipped = read('../../node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/index.js')
-  const exported = new Set([...shipped.matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(name => name.trim().split(/\s+as\s+/).pop())))
+function primitivesExports() {
+  const root = new URL('../../node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/', import.meta.url)
+  const client = new URL('client.js', root)
+  if (existsSync(client)) return new Set([...readFileSync(client, 'utf8').matchAll(/\bexports\.(\w+)=/g)].map(m => m[1]))
+  return new Set([...readFileSync(new URL('index.js', root), 'utf8').matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(name => name.trim().split(/\s+as\s+/).pop())))
+}
+
+test('everything the kit takes from DSH’s own components exists in the installed DSH', () => {
+  const exported = primitivesExports()
   assert.ok(exported.has('Button'), 'read the export list')
   const source = readdirSync(new URL('../src/client/', import.meta.url)).map(name => read(`../src/client/${name}`)).join('\n')
   const imported = [...source.matchAll(/import \{([^}]*)\} from '@deepseek-ai\/dsh-client-ui-primitives'/g)].flatMap(m => m[1].split(',').map(name => name.trim()).filter(Boolean))

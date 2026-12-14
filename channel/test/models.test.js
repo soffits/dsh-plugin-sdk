@@ -87,3 +87,12 @@ test('the catalog is read once while fresh, again on request, and an outage keep
   assert.equal(reads, 2)
   assert.equal(await createModelCatalog({ get: () => undefined }).load(), undefined)
 })
+
+test('the catalog comes from the model controller where DSH has one', async () => {
+  const services = {
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm', name: 'From models' }] }], failures: [] }) },
+    sessionController: { modelCatalog: async () => { throw new Error('the older method is not used') } },
+  }
+  const catalog = await createModelCatalog({ get: (name) => services[name] }).load()
+  assert.equal(modelName(catalog, { provider: 'p', model: 'm' }), 'From models')
+})

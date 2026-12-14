@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Runs on DSH 0.3 as well as 0.2.2: `engines.dsh` is `>=0.2.2-rc.1 <0.4.0-0`.
+- The chat bridges' model catalog (`createModelCatalog`) reads DSH 0.3's `modelController.catalog()`, falling back to `sessionController.modelCatalog()` on 0.2.2. On 0.3 the catalog was empty, so `/model` had nothing to offer.
+
 ## 0.3.0
 
 - The subagent status card is one line per subagent, not per run: a subagent that runs again updates its line (time of the current run) instead of adding another. It shows the name the subagent was created with (its task label when it has no name), and the model once in the header when they all share one. With more than six, finished ones fold into one `✓ N done` line, failed and running ones stay (running first), at most six lines show and `+N more` says how many are left out. A card whose subagents all finished is the header alone.

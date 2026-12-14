@@ -52,6 +52,14 @@ export function sameSelection(left, right) {
   return left?.provider === right?.provider && left?.model === right?.model && left?.reasoningEffort === right?.reasoningEffort
 }
 
+function readCatalog(ctx) {
+  const models = ctx.get('modelController')
+  if (typeof models?.catalog === 'function') return models.catalog()
+  const session = ctx.get('sessionController')
+  if (typeof session?.modelCatalog === 'function') return session.modelCatalog()
+  return undefined
+}
+
 export function createModelCatalog(ctx) {
   let cached
   let loadedAt = 0
@@ -60,9 +68,9 @@ export function createModelCatalog(ctx) {
     async load(fresh = false) {
       if (!fresh && cached !== undefined && Date.now() - loadedAt < CATALOG_TTL_MS) return cached
       pending ??= (async () => {
-        const controller = ctx.get('sessionController')
-        if (typeof controller?.modelCatalog !== 'function') return undefined
-        const catalog = await controller.modelCatalog()
+        const reading = readCatalog(ctx)
+        if (reading === undefined) return undefined
+        const catalog = await reading
         cached = { groups: Array.isArray(catalog?.groups) ? catalog.groups : [], failures: Array.isArray(catalog?.failures) ? catalog.failures : [] }
         loadedAt = Date.now()
         return cached
