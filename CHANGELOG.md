@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Runs on DSH 0.3 as well as 0.2.2: `engines.dsh` is `>=0.2.2-rc.1 <0.4.0-0`.
 - The chat bridges' model catalog (`createModelCatalog`) reads DSH 0.3's `modelController.catalog()`, falling back to `sessionController.modelCatalog()` on 0.2.2. On 0.3 the catalog was empty, so `/model` had nothing to offer.
