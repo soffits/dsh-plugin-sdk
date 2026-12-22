@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Transferts",
+    "description": "Une carte dans le coin de chaque page avec les fichiers envoyés ou téléchargés : progression, temps restant, annuler et réessayer."
+  },
+  "ui": {
+    "title": "Transferts",
+    "downloadingOne": "Téléchargement",
+    "downloading": "Téléchargement : {n}",
+    "uploadingOne": "Envoi",
+    "uploading": "Envoi : {n}",
+    "transferring": "{n} transferts",
+    "left": "encore {time}",
+    "starting": "Démarrage…",
+    "waiting": "En attente…",
+    "pausedAt": "En pause à {percent} %",
+    "pausedCount": "{n} en pause",
+    "ready": "Prêt à enregistrer",
+    "failed": "Une erreur est survenue",
+    "failedCount": "{n} en échec",
+    "downloaded": "Téléchargé",
+    "sent": "Envoyé",
+    "done": "Terminé",
+    "doneCount": "{n} terminés",
+    "cancel": "Annuler",
+    "dismiss": "Fermer",
+    "dismissAll": "Tout fermer",
+    "retry": "Réessayer",
+    "resume": "Continuer",
+    "pick": "Choisir le fichier",
+    "save": "Enregistrer"
+  }
+}

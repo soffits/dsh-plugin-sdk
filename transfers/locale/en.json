@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Transfers",
+    "description": "A card in the corner of every page with the files being uploaded or downloaded: progress, time left, cancel and retry."
+  },
+  "ui": {
+    "title": "Transfers",
+    "downloadingOne": "Downloading",
+    "downloading": "Downloading {n}",
+    "uploadingOne": "Uploading",
+    "uploading": "Uploading {n}",
+    "transferring": "{n} transfers",
+    "left": "{time} left",
+    "starting": "Starting…",
+    "waiting": "Waiting…",
+    "pausedAt": "Paused at {percent}%",
+    "pausedCount": "{n} paused",
+    "ready": "Ready to save",
+    "failed": "Something went wrong",
+    "failedCount": "{n} failed",
+    "downloaded": "Downloaded",
+    "sent": "Sent",
+    "done": "Done",
+    "doneCount": "{n} done",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss",
+    "dismissAll": "Dismiss all",
+    "retry": "Retry",
+    "resume": "Continue",
+    "pick": "Pick file",
+    "save": "Save"
+  }
+}

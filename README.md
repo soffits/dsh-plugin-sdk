@@ -7,11 +7,12 @@ Shared parts for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 | [Host helpers](host/README.md) | `import { … } from '@soffits/dsh-plugin-sdk/host'`, and `/host/build` for the client build | Who is asking (people and sign-in), locale files, change notices, event streams, and an esbuild-based build of a plugin's browser module. |
 | [Chat bridge helpers](channel/README.md) | `import { … } from '@soffits/dsh-plugin-sdk/channel'`, and `/channel/testing` for test fakes | Sessions for chat channels, the spool a send command uses, answers and silent replies, subagent boards, voice, model controls. |
 | [Page pieces](ui/README.md) | the browser service `ctx.uiKit` | Tiles, icons (Lucide), times and countdowns, live status, history, chat bubbles and a composer for plugin pages. |
+| [Transfers card](transfers/README.md) | the browser service `ctx.transfers` | One card for every plugin's uploads and downloads: progress, time left, cancel, retry. |
 | [Ask-the-assistant buttons](actions/README.md) | the browser service `ctx.uiActions`, and `/actions/item` for the item format | Buttons that start a conversation or a step about an item, and items drawn in messages. |
 
 ## Install
 
-A plugin that uses the Host or chat helpers lists `@soffits/dsh-plugin-sdk` in its `dependencies`. A plugin whose page uses `ctx.uiKit` or `ctx.uiActions` needs the SDK installed in the profile, since its browser half provides them:
+A plugin that uses the Host or chat helpers lists `@soffits/dsh-plugin-sdk` in its `dependencies`. A plugin whose page uses `ctx.uiKit`, `ctx.uiActions` or `ctx.transfers` needs the SDK installed in the profile, since its browser half provides them:
 
 ```bash
 dsh plugin --profile <profile> add @soffits/dsh-plugin-sdk
@@ -35,7 +36,7 @@ The SDK was four packages until 0.1.0; their repositories are archived and their
 
 ```bash
 npm ci
-npm run build   # ui/client.js, actions/client.js, then client.js
+npm run build   # each part's client.js, then the joined client.js
 npm run check
 npm test
 ```

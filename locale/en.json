@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Plugin SDK",
-    "description": "Shared page pieces (tiles, icons, times, live status) and ask-the-assistant buttons that other plugins' pages use. Nothing to set."
+    "description": "Shared page pieces (tiles, icons, times, live status) ask-the-assistant buttons and the card for uploads and downloads that other plugins' pages use. Nothing to set."
   }
 }
