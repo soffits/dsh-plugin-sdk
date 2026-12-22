@@ -14,6 +14,7 @@ export {
   sessionModelOf,
 } from './src/models.js'
 export { MAX_PENDING_PRINCIPALS, createPrincipalTagger, nonEmpty, sendPrincipal, senderSession, withMetadata } from './src/principal.js'
+export { chatName, chatTitle, requestChatName, syncChatTitle } from './src/titles.js'
 export { pcmToWave, runProgram, transcribe, transcriptNote } from './src/voice.js'
 export {
   admitPrompt,

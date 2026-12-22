@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Chat bridges share their session titles: `chatTitle` builds the part that says where a chat is, `syncChatTitle` keeps it with the conversation's name behind it, `requestChatName` asks DSH's title provider for that name once per session, and `chatName` reads it from the log. A title a person typed is left alone.
+
 ## 0.3.1
 
 - Runs on DSH 0.3 as well as 0.2.2: `engines.dsh` is `>=0.2.2-rc.1 <0.4.0-0`.
