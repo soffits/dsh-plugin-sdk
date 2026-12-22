@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = new URL('../', import.meta.url)
 const read = path => readFileSync(new URL(path, root), 'utf8')
 const LOAD = 'window.__ModuleLoader__.load('
-export const PARTS = ['actions', 'ui']
+export const PARTS = ['actions', 'ui', 'transfers']
 
 export function buildClient() {
   const name = JSON.parse(read('package.json')).name
@@ -16,7 +16,7 @@ export function buildClient() {
     return `// ---- ${part}/client.js\n${source.slice(0, at)}part(${source.slice(at + LOAD.length)}`
   })
   return [
-    `/* ${name}: built by scripts/build-client.js from ${PARTS.map(part => `${part}/client.js`).join(' and ')}. Do not edit. */`,
+    `/* ${name}: built by scripts/build-client.js from ${PARTS.map(part => `${part}/client.js`).join(', ')}. Do not edit. */`,
     'window.__ModuleLoader__.load({',
     `  id: ${JSON.stringify(name)},`,
     '  factory(require) {',

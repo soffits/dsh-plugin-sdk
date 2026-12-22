@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- One card for uploads and downloads, `ctx.transfers`: plugins hand it their transfers, and the page shows them all in one card with progress, time left, cancel, retry and what is done or failed. It sits under the header, above a full-screen preview, folds to a strip on a phone, and comes in English, French and Chinese.
+
 ## 0.4.1
 
 - `channel`: a spooled request whose handler fails with `retryAt` (epoch ms) stays queued and is handled again after that time, instead of being answered as failed. For flood control.

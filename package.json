@@ -1,7 +1,7 @@
 {
   "name": "@soffits/dsh-plugin-sdk",
-  "version": "0.4.1",
-  "description": "Shared parts for DeepSeek Harness plugins: Host helpers (people, locales, change notices, event streams, the client build), chat bridge helpers, and Web page pieces (ctx.uiKit) and ask-the-assistant buttons (ctx.uiActions) as one browser service.",
+  "version": "0.5.0",
+  "description": "Shared parts for DeepSeek Harness plugins: Host helpers (people, locales, change notices, event streams, the client build), chat bridge helpers, and Web page pieces (ctx.uiKit), ask-the-assistant buttons (ctx.uiActions) and one card for uploads and downloads (ctx.transfers).",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -55,9 +55,9 @@
     "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "scripts": {
-    "build": "node ui/scripts/build.mjs && node actions/scripts/build.mjs && node scripts/build-client.js",
-    "check": "node ui/scripts/build.mjs --check && node actions/scripts/build.mjs --check && node scripts/build-client.js --check && node --check index.js && node --check client.js",
-    "test": "node --test \"test/*.test.js\" \"host/test/*.test.js\" \"channel/test/*.test.js\" \"ui/test/*.test.js\" \"actions/test/*.test.js\""
+    "build": "node ui/scripts/build.mjs && node actions/scripts/build.mjs && node transfers/scripts/build.mjs && node scripts/build-client.js",
+    "check": "node ui/scripts/build.mjs --check && node actions/scripts/build.mjs --check && node transfers/scripts/build.mjs --check && node scripts/build-client.js --check && node --check index.js && node --check client.js",
+    "test": "node --test \"test/*.test.js\" \"host/test/*.test.js\" \"channel/test/*.test.js\" \"ui/test/*.test.js\" \"actions/test/*.test.js\" \"transfers/test/*.test.js\""
   },
   "peerDependencies": {
     "esbuild": ">=0.25"

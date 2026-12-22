@@ -50,7 +50,7 @@ export function apply(ctx) {
     }, 'ui-kit: suggested steps')
   })
 
-  const { useWords } = createWords(ctx)
+  const { useWords } = createWords(ctx, NS)
   const time = createTime({ useWords })
   const live = createLive({ useWords })
   const change = createChange({ useWords })

@@ -18,13 +18,13 @@ test('client.js is the join of the current parts', () => {
   assert.equal(read('client.js'), buildClient())
 })
 
-test('the browser half starts every part, so the page gets both services', () => {
+test('the browser half starts every part, so the page gets every service', () => {
   let registration
   new Function('window', read('client.js'))({ __ModuleLoader__: { load: entry => { registration = entry } } })
   assert.equal(registration.id, pkg.name)
   const plugin = registration.factory(spec => new Proxy({}, { get: () => () => null }))
   const started = []
   plugin.apply({ plugin: part => started.push(part.name) })
-  assert.deepEqual(started, ['ui-actions', 'ui-kit'])
+  assert.deepEqual(started, ['ui-actions', 'ui-kit', 'transfers'])
   assert.equal(PARTS.length, started.length)
 })

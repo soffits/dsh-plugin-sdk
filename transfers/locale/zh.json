@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "传输",
+    "description": "每个页面角落里的一张卡片，显示正在上传或下载的文件：进度、剩余时间、取消和重试。"
+  },
+  "ui": {
+    "title": "传输",
+    "downloadingOne": "正在下载",
+    "downloading": "正在下载 {n} 项",
+    "uploadingOne": "正在上传",
+    "uploading": "正在上传 {n} 项",
+    "transferring": "正在传输 {n} 项",
+    "left": "剩余 {time}",
+    "starting": "正在开始…",
+    "waiting": "等待中…",
+    "pausedAt": "已暂停 {percent}%",
+    "pausedCount": "{n} 项已暂停",
+    "ready": "可以保存了",
+    "failed": "出错了",
+    "failedCount": "{n} 项失败",
+    "downloaded": "已下载",
+    "sent": "已发送",
+    "done": "完成",
+    "doneCount": "完成 {n} 项",
+    "cancel": "取消",
+    "dismiss": "关闭",
+    "dismissAll": "全部关闭",
+    "retry": "重试",
+    "resume": "继续",
+    "pick": "选择文件",
+    "save": "保存"
+  }
+}

@@ -1049,8 +1049,8 @@ function intlTag(active) {
     return "en";
   }
 }
-function createWords(ctx) {
-  const t = ctx.locale.bind(NS);
+function createWords(ctx, ns) {
+  const t = ctx.locale.bind(ns);
   function useLanguage() {
     const subscribe = (0, import_react11.useCallback)((listener) => ctx.locale.subscribe(listener), []);
     return (0, import_react11.useSyncExternalStore)(subscribe, () => ctx.locale.getSnapshot().active);
@@ -1096,7 +1096,7 @@ function apply(ctx) {
       return () => actionsStore.set(null);
     }, "ui-kit: suggested steps");
   });
-  const { useWords } = createWords(ctx);
+  const { useWords } = createWords(ctx, NS);
   const time = createTime({ useWords });
   const live = createLive({ useWords });
   const change = createChange({ useWords });

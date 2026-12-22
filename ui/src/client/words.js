@@ -10,8 +10,8 @@ export function intlTag(active) {
   }
 }
 
-export function createWords(ctx) {
-  const t = ctx.locale.bind(NS)
+export function createWords(ctx, ns) {
+  const t = ctx.locale.bind(ns)
   function useLanguage() {
     const subscribe = useCallback(listener => ctx.locale.subscribe(listener), [])
     return useSyncExternalStore(subscribe, () => ctx.locale.getSnapshot().active)
