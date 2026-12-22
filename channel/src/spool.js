@@ -71,16 +71,22 @@ export function createSpool({ dir, handle, ready, onError, intervalMs = 1000 }) 
       if (!ready()) return
       const id = name.slice(0, -'.json'.length)
       const claimed = join(dir, `${id}.processing`)
+      if (await waiting(join(dir, name))) continue
       try {
         await rename(join(dir, name), claimed)
       } catch {
         continue
       }
       let outcome
+      let request
       try {
-        const request = JSON.parse(await readFile(claimed, 'utf8'))
+        request = JSON.parse(await readFile(claimed, 'utf8'))
         outcome = { ok: true, result: await handle(request) }
       } catch (error) {
+        if (request !== undefined && Number.isFinite(error?.retryAt)) {
+          await defer(claimed, join(dir, name), { ...request, notBefore: error.retryAt }).catch(onError)
+          continue
+        }
         outcome = { ok: false, error: typeof error?.message === 'string' ? error.message : String(error) }
       }
       try {
@@ -92,6 +98,19 @@ export function createSpool({ dir, handle, ready, onError, intervalMs = 1000 }) 
         onError(error)
       }
     }
+  }
+
+  async function waiting(path) {
+    try {
+      return JSON.parse(await readFile(path, 'utf8')).notBefore > Date.now()
+    } catch {
+      return false
+    }
+  }
+
+  async function defer(claimed, queued, request) {
+    await writeFile(claimed, JSON.stringify(request) + '\n', { mode: 0o600 })
+    await rename(claimed, queued)
   }
 
   function drain() {

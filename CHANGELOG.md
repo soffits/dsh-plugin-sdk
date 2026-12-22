@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- `channel`: a spooled request whose handler fails with `retryAt` (epoch ms) stays queued and is handled again after that time, instead of being answered as failed. For flood control.
+
 ## 0.4.0
 
 - Chat bridges share their session titles: `chatTitle` builds the part that says where a chat is, `syncChatTitle` keeps it with the conversation's name behind it, `requestChatName` asks DSH's title provider for that name once per session, and `chatName` reads it from the log. A title a person typed is left alone.
