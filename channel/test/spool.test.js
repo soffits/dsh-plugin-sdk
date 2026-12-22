@@ -64,3 +64,25 @@ test('a spool stopped while starting does not keep running', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('a request refused with retryAt stays queued and is handled again after that time', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+  const times = []
+  let spool
+  try {
+    spool = createSpool({ dir, handle: async () => {
+      times.push(Date.now())
+      if (times.length === 1) throw Object.assign(new Error('flood'), { retryAt: Date.now() + 200 })
+      return { sent: true }
+    }, ready: () => true, onError: assert.fail, intervalMs: 20 })
+    await spool.start()
+    const id = await enqueue({ text: 'later' }, dir)
+    assert.equal(await waitForResult(id, 80, dir), undefined)
+    assert.deepEqual(await waitForResult(id, 2000, dir), { ok: true, result: { sent: true } })
+    assert.equal(times.length, 2)
+    assert.ok(times[1] - times[0] >= 190, `${times[1] - times[0]} ms`)
+  } finally {
+    spool?.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
