@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- `channel`: the subagent status card follows who is running. `createAgentBoards` takes optional `runningOf`, `progressOf` and `save`, and gives `sync` (list the running subagents when a chat shows a turn) and `restore` (take the card's old message over after a restart; a line not resumed reads as interrupted). `runningSubagents` and `subagentProgress` read both from the Host, and a line shows done/total and the step in progress of a subagent that keeps a todo list.
+
 ## 0.5.0
 
 - One card for uploads and downloads, `ctx.transfers`: plugins hand it their transfers, and the page shows them all in one card with progress, time left, cancel, retry and what is done or failed. It sits under the header, above a full-screen preview, folds to a strip on a phone, and comes in English, French and Chinese.

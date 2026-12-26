@@ -9,6 +9,7 @@ const LINE_CAP = 6
 const NAME_MAX = 28
 const LABEL_MAX = 60
 const REPORT_MAX = 240
+const STEP_MAX = 30
 
 function clip(text, max) {
   const value = String(text ?? '')
@@ -29,27 +30,39 @@ function failed(stopReason) {
   return stopReason !== undefined && stopReason !== 'completed'
 }
 
+function isInterrupted(entry) {
+  return entry.stopReason === 'interrupted'
+}
+
 function reasonText(stopReason) {
   return String(stopReason).replace(/[_-]+/gu, ' ')
 }
 
 function isFailed(entry) {
-  return entry.endedAt !== undefined && failed(entry.stopReason)
+  return entry.endedAt !== undefined && failed(entry.stopReason) && !isInterrupted(entry)
 }
 
 function isDone(entry) {
   return entry.endedAt !== undefined && !failed(entry.stopReason)
 }
 
-function boardLine(entry, now, withModel) {
+function boardLine(entry, now, withModel, tr) {
   const indent = entry.depth > 1 ? `${'  '.repeat(entry.depth - 2)}↳ ` : ''
   const parts = [clip(entry.label, NAME_MAX)]
   if (withModel && entry.model) parts.push(entry.model)
   if (entry.endedAt === undefined) {
     parts.push(formatElapsed(now - entry.startedAt, false))
+    if (entry.progress !== undefined) {
+      parts.push(`${entry.progress.done}/${entry.progress.total}`)
+      if (entry.progress.step) parts.push(clip(entry.progress.step, STEP_MAX))
+    }
     return `${indent}⏳ ${parts.join(' · ')}`
   }
   parts.push(formatElapsed(entry.endedAt - entry.startedAt, true))
+  if (isInterrupted(entry)) {
+    parts.push(tr('interrupted', 'прерван', '已中断'))
+    return `${indent}${STATE_ICONS.interrupted} ${parts.join(' · ')}`
+  }
   if (failed(entry.stopReason)) parts.push(reasonText(entry.stopReason))
   return `${indent}${failed(entry.stopReason) ? '✗' : '✓'} ${parts.join(' · ')}`
 }
@@ -57,14 +70,19 @@ function boardLine(entry, now, withModel) {
 export function boardText(entries, now, tr = (en) => en) {
   const running = entries.filter((entry) => entry.endedAt === undefined).length
   const failures = entries.filter(isFailed).length
+  const interrupted = entries.filter((entry) => entry.endedAt !== undefined && isInterrupted(entry)).length
   const total = entries.length
   const models = new Set(entries.map((entry) => entry.model).filter(Boolean))
   const sharedModel = models.size === 1 ? [...models][0] : ''
   const noun = tr(total === 1 ? 'subagent' : 'subagents', 'субагент(ов)', '个子代理')
   let head
   if (running > 0) head = `🤖 ${total} ${noun} · ${running} ${tr('running', 'работают', '运行中')}`
-  else if (failures > 0) head = `🤖 ${total} ${noun} · ${tr('done', 'готово', '已结束')}, ${failures} ${tr('failed', 'с ошибкой', '失败')}`
-  else head = `🤖 ${total} ${noun} · ${tr('all done', 'все готовы', '全部完成')}`
+  else if (failures > 0 || interrupted > 0) {
+    const counts = []
+    if (failures > 0) counts.push(`${failures} ${tr('failed', 'с ошибкой', '失败')}`)
+    if (interrupted > 0) counts.push(`${interrupted} ${tr('interrupted', 'прервано', '已中断')}`)
+    head = `🤖 ${total} ${noun} · ${tr('done', 'готово', '已结束')}, ${counts.join(', ')}`
+  } else head = `🤖 ${total} ${noun} · ${tr('all done', 'все готовы', '全部完成')}`
   if (sharedModel) head += ` · ${sharedModel}`
   const folded = total > FULL_LIMIT
   const listed = []
@@ -78,7 +96,7 @@ export function boardText(entries, now, tr = (en) => en) {
     const keep = new Set([...listed].sort((left, right) => rank(left) - rank(right) || left - right).slice(0, LINE_CAP))
     visible = listed.filter((index) => keep.has(index))
   }
-  const lines = visible.map((index) => boardLine(entries[index], now, !sharedModel))
+  const lines = visible.map((index) => boardLine(entries[index], now, !sharedModel, tr))
   const hidden = listed.length - visible.length
   if (hidden > 0) lines.push(tr(`+${hidden} more`, `+${hidden} ещё`, `另有 ${hidden} 个`))
   if (foldedDone > 0 && listed.length > 0) lines.push(tr(`✓ ${foldedDone} done`, `✓ ${foldedDone} готово`, `✓ ${foldedDone} 个已完成`))
@@ -178,6 +196,7 @@ export function agentsListText(rows, total, now, tr = (en) => en) {
 export function createAgentBoards(deps) {
   const {
     parentOf, topicOf, showsTurn, labelOf, modelOf, post, edit, remove, reportError,
+    runningOf, progressOf, save,
     tr = (en) => en, now = Date.now, delayMs = EDIT_DELAY_MS, tickMs = TICK_MS,
   } = deps
   const open = new Map()
@@ -208,6 +227,24 @@ export function createAgentBoards(deps) {
         entry.labelKnown = true
       }
     }))
+  }
+
+  async function readProgress(board) {
+    if (progressOf === undefined) return
+    await Promise.all([...board.entries.values()].filter((entry) => entry.endedAt === undefined).map(async (entry) => {
+      entry.progress = await Promise.resolve(progressOf(entry.id)).catch(() => undefined)
+    }))
+  }
+
+  function remember(board, delivered) {
+    if (save === undefined || board.messageId === undefined) return
+    const finished = board.done && delivered
+    if (finished && open.has(board.topic.key)) return
+    save(board.topic, finished ? undefined : {
+      messageId: board.messageId,
+      savedAt: now(),
+      entries: displayOrder(board).map(({ id, parentId, depth, label, model, startedAt, endedAt, stopReason }) => ({ id, parentId, depth, label, model, startedAt, endedAt, stopReason })),
+    })
   }
 
   function displayOrder(board) {
@@ -241,31 +278,43 @@ export function createAgentBoards(deps) {
   async function publish(board) {
     if (disposed) return
     await fillLabels(board)
+    await readProgress(board)
     const entries = displayOrder(board)
-    const done = entries.every((entry) => entry.endedAt !== undefined)
+    if (entries.length === 0) return
+    const done = entries.every((entry) => entry.endedAt !== undefined) && !(board.restored && entries.some(isInterrupted))
+    board.done = done
     if (done) closeBoard(board)
     const text = boardText(entries, now(), tr)
     if (!done && buried(board)) {
       await repost(board, text)
+      remember(board, true)
       return
     }
-    if (text === board.lastText) return
+    if (text === board.lastText) {
+      if (done) remember(board, true)
+      return
+    }
+    remember(board, await deliver(board, text, done))
+  }
+
+  async function deliver(board, text, done) {
     if (board.messageId !== undefined) {
       const outcome = await edit(board.topic, board.messageId, text)
       if (outcome === 'ok') {
         board.lastText = text
-        return
+        return true
       }
       if (outcome !== 'gone') {
-        if (done) {
-          await new Promise((resolve) => { setTimeout(resolve, delayMs * 4).unref?.() })
-          if (!disposed && (await edit(board.topic, board.messageId, text)) === 'ok') board.lastText = text
-        }
-        return
+        if (!done) return false
+        await new Promise((resolve) => { setTimeout(resolve, delayMs * 4).unref?.() })
+        if (disposed || (await edit(board.topic, board.messageId, text)) !== 'ok') return false
+        board.lastText = text
+        return true
       }
       board.messageId = undefined
     }
     await repost(board, text)
+    return board.lastText === text
   }
 
   async function repost(board, text) {
@@ -277,6 +326,34 @@ export function createAgentBoards(deps) {
     board.latestSeen = Math.max(board.latestSeen, messageId)
     if (previous !== undefined) await Promise.resolve(remove(board.topic, previous)).catch(() => {})
     if (buried(board) && open.get(board.topic.key) === board) schedule(board)
+  }
+
+  function openBoard(topic) {
+    const board = { topic, entries: new Map(), messageId: undefined, lastText: undefined, latestSeen: 0, restored: false, done: false, timer: undefined, tick: undefined, chain: Promise.resolve() }
+    open.set(topic.key, board)
+    board.tick = setInterval(() => schedule(board), tickMs)
+    board.tick.unref?.()
+    return board
+  }
+
+  async function addRunning(board, { id, parentId, depth, runId, startedAt }) {
+    const earlier = board.entries.get(id)
+    const entry = {
+      id,
+      parentId,
+      label: earlier?.label ?? tr(`subagent ${id.slice(0, 8)}`, `субагент ${id.slice(0, 8)}`, `子代理 ${id.slice(0, 8)}`),
+      labelKnown: earlier?.labelKnown ?? false,
+      model: earlier?.model ?? '',
+      depth,
+      runId,
+      startedAt,
+      endedAt: undefined,
+      stopReason: undefined,
+    }
+    board.entries.set(id, entry)
+    schedule(board)
+    const model = await Promise.resolve(modelOf(id)).catch(() => undefined)
+    if (typeof model === 'string' && model.length > 0) entry.model = model
   }
 
   async function onStart(info) {
@@ -295,40 +372,66 @@ export function createAgentBoards(deps) {
     let board = open.get(topic.key)
     if (board === undefined) {
       if (depth === 1 && !showsTurn(topic)) return
-      board = { topic, entries: new Map(), messageId: undefined, lastText: undefined, latestSeen: 0, timer: undefined, tick: undefined, chain: Promise.resolve() }
-      open.set(topic.key, board)
-      board.tick = setInterval(() => schedule(board), tickMs)
-      board.tick.unref?.()
+      board = openBoard(topic)
     }
-    const entry = {
-      id: info.id,
-      parentId,
-      label: tr(`subagent ${info.id.slice(0, 8)}`, `субагент ${info.id.slice(0, 8)}`, `子代理 ${info.id.slice(0, 8)}`),
-      labelKnown: false,
-      model: '',
-      depth,
-      runId: info.runId ?? info.id,
-      startedAt: now(),
-      endedAt: undefined,
-      stopReason: undefined,
+    await addRunning(board, { id: info.id, parentId, depth, runId: info.runId ?? info.id, startedAt: now() })
+  }
+
+  async function sync(sessionId) {
+    if (disposed || runningOf === undefined || typeof sessionId !== 'string') return
+    const topic = topicOf(sessionId)
+    if (topic === undefined) return
+    const running = await runningOf(sessionId)
+    if (disposed) return
+    const shown = showsTurn(topic)
+    let board = open.get(topic.key)
+    if (board === undefined) {
+      if (!shown || running.length === 0) return
+      board = openBoard(topic)
     }
-    const earlier = board.entries.get(info.id)
-    if (earlier !== undefined) {
-      entry.label = earlier.label
-      entry.labelKnown = earlier.labelKnown
-      entry.model = earlier.model
-    }
-    board.entries.set(info.id, entry)
+    if (shown) board.restored = false
+    const added = running
+      .filter((child) => {
+        const known = board.entries.get(child.id)
+        return known === undefined || known.endedAt !== undefined
+      })
+      .map((child) => addRunning(board, { ...child, startedAt: child.startedAt ?? now() }))
     schedule(board)
-    const model = await Promise.resolve(modelOf(info.id)).catch(() => undefined)
-    if (typeof model === 'string' && model.length > 0) entry.model = model
+    await Promise.all(added)
+  }
+
+  async function restore(topic, card, sessionId) {
+    if (disposed || !Number.isSafeInteger(card?.messageId) || !Array.isArray(card.entries) || card.entries.length === 0) return
+    const board = open.get(topic.key) ?? openBoard(topic)
+    board.restored = true
+    for (const saved of card.entries) {
+      if (board.entries.has(saved.id)) continue
+      const cut = saved.endedAt === undefined
+      board.entries.set(saved.id, {
+        ...saved,
+        labelKnown: true,
+        runId: undefined,
+        endedAt: cut ? card.savedAt : saved.endedAt,
+        stopReason: cut ? 'interrupted' : saved.stopReason,
+      })
+    }
+    board.chain = board.chain.then(async () => {
+      if (board.messageId === undefined) {
+        board.messageId = card.messageId
+        board.latestSeen = Math.max(board.latestSeen, card.messageId)
+      } else if (board.messageId !== card.messageId) {
+        await remove(board.topic, card.messageId)
+      }
+    }).catch((error) => reportError('subagent status', error))
+    await sync(sessionId)
+    schedule(board)
   }
 
   function onEnd(info) {
     for (const board of open.values()) {
       const entry = board.entries.get(info?.id)
       if (entry === undefined || entry.endedAt !== undefined) continue
-      if (entry.runId !== (info.runId ?? info.id)) continue
+      if (entry.runId !== undefined && entry.runId !== (info.runId ?? info.id)) continue
       entry.endedAt = now()
       entry.stopReason = info.stopReason
       schedule(board)
@@ -352,7 +455,7 @@ export function createAgentBoards(deps) {
     open.clear()
   }
 
-  return { onStart, onEnd, noteMessage, dispose, boards: open }
+  return { onStart, onEnd, sync, restore, noteMessage, dispose, boards: open }
 }
 
 export async function collectSubagents(listChildren, rootId, isRunning, limit = LIST_LIMIT) {
@@ -395,16 +498,53 @@ function childName(child) {
   return undefined
 }
 
-async function readChildren(ctx, parentId) {
+async function sessionValues(ctx, id) {
   const query = ctx.get('sessionQuery')
-  if (typeof parentId !== 'string' || typeof query?.observeSession !== 'function') return []
+  if (typeof id !== 'string' || typeof query?.observeSession !== 'function') return undefined
   let observation
   try {
-    observation = await query.observeSession(parentId)
-    const catalog = observation?.projections?.values?.subagentCatalog
-    return Array.isArray(catalog) ? [...catalog] : []
+    observation = await query.observeSession(id)
+    return observation?.projections?.values
   } finally {
     observation?.[Symbol.dispose]?.()
+  }
+}
+
+async function readChildren(ctx, parentId) {
+  const catalog = (await sessionValues(ctx, parentId))?.subagentCatalog
+  return Array.isArray(catalog) ? [...catalog] : []
+}
+
+export async function runningSubagents(ctx, sessionId) {
+  const agents = ctx.get('agents')
+  const found = []
+  for (const agent of agents?.list() ?? []) {
+    const header = agent.session?.header
+    if (agent.status !== 'running' || header?.origin !== 'subagent') continue
+    let current = header.parentSession
+    for (let depth = 1; depth <= MAX_DEPTH && typeof current === 'string'; depth += 1) {
+      if (current === sessionId) {
+        found.push({ id: agent.id, parentId: header.parentSession, depth, createdAt: header.createdAt ?? 0 })
+        break
+      }
+      current = agents.get(current)?.session?.header?.parentSession
+    }
+  }
+  found.sort((left, right) => left.createdAt - right.createdAt)
+  const rows = await Promise.all(found.map(async ({ createdAt: _createdAt, ...row }) => {
+    const values = await sessionValues(ctx, row.id).catch(() => undefined)
+    return { ...row, startedAt: values?.subagentTiming?.active?.since }
+  }))
+  return rows.filter((row) => agents.get(row.id)?.status === 'running')
+}
+
+export async function subagentProgress(ctx, id) {
+  const todos = (await sessionValues(ctx, id))?.todos
+  if (!Array.isArray(todos) || todos.length === 0) return undefined
+  return {
+    done: todos.filter((todo) => todo.status === 'completed').length,
+    total: todos.length,
+    step: String(todos.find((todo) => todo.status === 'in_progress')?.content ?? '').replace(/\s+/gu, ' ').trim(),
   }
 }
 
@@ -421,19 +561,10 @@ export async function subagentsText(ctx, sessionId, tr = (en) => en) {
   const now = Date.now()
   const query = ctx.get('sessionQuery')
   const detailed = await Promise.all(rows.map(async (row) => {
-    let timing
-    let model
-    let observation
-    try {
-      observation = await query?.observeSession(row.id)
-      const values = observation?.projections?.values
-      timing = values?.subagentTiming
-      const selection = values?.modelSelection
-      model = (selection?.next ?? selection?.pending ?? selection?.lastUsed)?.model
-    } catch {
-    } finally {
-      observation?.[Symbol.dispose]?.()
-    }
+    const values = await sessionValues(ctx, row.id).catch(() => undefined)
+    const timing = values?.subagentTiming
+    const selection = values?.modelSelection
+    let model = (selection?.next ?? selection?.pending ?? selection?.lastUsed)?.model
     const live = agents?.get(row.id)
     if (typeof live?.model?.current === 'function') model = live.model.current()?.model ?? model
     let events = []
