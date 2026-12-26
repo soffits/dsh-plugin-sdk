@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { agentsListText, boardText, childState, collectSubagents, createAgentBoards, formatElapsed, reportOf, subagentLabel, subagentsText } from '../src/subagents.js'
+import { agentsListText, boardText, childState, collectSubagents, createAgentBoards, formatElapsed, reportOf, runningSubagents, subagentLabel, subagentProgress, subagentsText } from '../src/subagents.js'
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -123,7 +123,7 @@ test('/agents text shows state, model, time, age and the start of the report', (
   assert.equal(agentsListText([], 0, now), 'This session has started no subagents.')
 })
 
-function makeBoards({ delayMs = 20, tickMs = 60_000, edit } = {}) {
+function makeBoards({ delayMs = 20, tickMs = 60_000, edit, running = [], progress = new Map(), saved = new Map() } = {}) {
   const parents = new Map()
   const topics = new Map()
   const labels = new Map()
@@ -150,6 +150,9 @@ function makeBoards({ delayMs = 20, tickMs = 60_000, edit } = {}) {
     },
     remove: async (topic, messageId) => { removed.push({ topic: topic.key, id: messageId }) },
     reportError: (scope, error) => { throw new Error(`${scope}: ${error}`) },
+    runningOf: async (id) => (id === 'root' ? running : []),
+    progressOf: async (id) => progress.get(id),
+    save: (topic, card) => { if (card === undefined) saved.delete(topic.key); else saved.set(topic.key, structuredClone(card)) },
     now: () => clock,
     delayMs,
     tickMs,
@@ -157,7 +160,7 @@ function makeBoards({ delayMs = 20, tickMs = 60_000, edit } = {}) {
   const topic = { key: '100:7001', busy: true, turn: 1 }
   topics.set('root', topic)
   return {
-    boards, parents, topics, labels, posts, edits, removed, topic,
+    boards, parents, topics, labels, posts, edits, removed, topic, running, progress, saved,
     advance: (ms) => { clock += ms },
     child: (id, parent, label) => { parents.set(id, parent); if (label) labels.set(id, label) },
   }
@@ -464,4 +467,168 @@ test('/agents reads names, state, model and the last report from the Host', asyn
   assert.match(text, /⏳ subagent kid-2\n {3}running · model-b/u)
   assert.match(text, /✓ burrow\n {3}done · model-a · 1m 5s · .*\n {3}“Found three offers\.”/u)
   assert.equal(await subagentsText({ get: () => undefined }, 'root'), undefined)
+})
+
+const live = (id, extra = {}) => ({ id, parentId: 'root', depth: 1, startedAt: 1_000_000, ...extra })
+
+test('a shown turn lists helpers that are already running, though none starts', async () => {
+  const t = makeBoards({ running: [live('a', { startedAt: 1_000_000 - 120_000 })] })
+  try {
+    t.labels.set('a', 'friend-qr')
+    await t.boards.sync('root')
+    await wait(60)
+    assert.equal(t.posts.length, 1)
+    assert.equal(t.posts[0].text, '🤖 1 subagent · 1 running · claude-opus-5-5\n⏳ friend-qr · 2m')
+    await t.boards.sync('root')
+    t.boards.onEnd({ runId: 'whatever', id: 'a', stopReason: 'completed' })
+    await wait(60)
+    assert.equal(t.posts.length, 1)
+    assert.match(t.edits.at(-1).text, /✓ friend-qr/u)
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('a helper resumed before the topic shows a turn is on the card once it does', async () => {
+  const running = []
+  const t = makeBoards({ running })
+  try {
+    t.topic.busy = false
+    t.child('a', 'root', 'friend-qr')
+    await t.boards.onStart({ runId: 'r1', id: 'a' })
+    running.push(live('a'))
+    await t.boards.sync('root')
+    await wait(60)
+    assert.equal(t.posts.length, 0, 'the topic shows nothing')
+    t.topic.busy = true
+    await t.boards.sync('root')
+    await wait(60)
+    assert.match(t.posts[0].text, /⏳ friend-qr/u)
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('after a restart the old message is taken over, and resumed helpers come back on it', async () => {
+  const saved = new Map()
+  const before = makeBoards({ saved })
+  before.child('a', 'root', 'burrow')
+  before.child('b', 'root', 'nx2a')
+  await before.boards.onStart({ runId: 'r1', id: 'a' })
+  await before.boards.onStart({ runId: 'r2', id: 'b' })
+  before.advance(180_000)
+  before.boards.onEnd({ runId: 'r2', id: 'b', stopReason: 'completed' })
+  await wait(60)
+  before.boards.dispose()
+  const card = saved.get('100:7001')
+  assert.equal(card.messageId, 510)
+
+  const running = []
+  const t = makeBoards({ saved, running })
+  try {
+    t.topic.busy = false
+    t.advance(240_000)
+    await t.boards.restore(t.topic, card, 'root')
+    await wait(60)
+    assert.equal(t.posts.length, 0)
+    assert.equal(t.edits.at(-1).id, 510)
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · done, 1 interrupted · claude-opus-5-5\n⚠️ burrow · 3m 0s · interrupted\n✓ nx2a · 3m 0s')
+    t.child('a', 'root', 'burrow')
+    await t.boards.onStart({ runId: 'r3', id: 'a' })
+    await wait(60)
+    assert.equal(t.posts.length, 0)
+    assert.equal(t.edits.at(-1).id, 510)
+    assert.equal(t.edits.at(-1).text, '🤖 2 subagents · 1 running · claude-opus-5-5\n⏳ burrow · <1m\n✓ nx2a · 3m 0s')
+    t.boards.onEnd({ runId: 'r3', id: 'a', stopReason: 'completed' })
+    await wait(60)
+    assert.equal(t.boards.boards.size, 0)
+    assert.equal(saved.size, 0, 'a finished card is forgotten')
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('helpers that already run when the old card is taken over are listed at once', async () => {
+  const t = makeBoards({ running: [live('a', { startedAt: 1_000_000 })] })
+  try {
+    t.topic.busy = false
+    await t.boards.restore(t.topic, { messageId: 40, savedAt: 1_000_000, entries: [{ id: 'a', parentId: 'root', depth: 1, label: 'burrow', model: '', startedAt: 940_000 }] }, 'root')
+    await wait(60)
+    assert.equal(t.edits.at(-1).text, '🤖 1 subagent · 1 running · claude-opus-5-5\n⏳ burrow · <1m')
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('a taken-over card with nothing resumed is frozen at the next shown turn', async () => {
+  const saved = new Map([['100:7001', { messageId: 40 }]])
+  const t = makeBoards({ saved })
+  try {
+    t.topic.busy = false
+    await t.boards.restore(t.topic, { messageId: 40, savedAt: 1_060_000, entries: [{ id: 'a', parentId: 'root', depth: 1, label: 'burrow', model: '', startedAt: 1_000_000 }] }, 'root')
+    await wait(60)
+    assert.equal(t.boards.boards.size, 1, 'it waits for the helper to come back')
+    t.topic.busy = true
+    await t.boards.sync('root')
+    await wait(60)
+    assert.equal(t.boards.boards.size, 0)
+    assert.equal(saved.size, 0)
+    assert.equal(t.edits.length, 1)
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('a line says how far a helper with a todo list is, and nothing for one without', async () => {
+  const progress = new Map([['a', { done: 3, total: 5, step: 'compiling the whole project on the Mac' }]])
+  const t = makeBoards({ progress, tickMs: 40 })
+  try {
+    t.child('a', 'root', 'friend-qr')
+    t.child('b', 'root', 'plain')
+    await t.boards.onStart({ runId: 'r1', id: 'a' })
+    await t.boards.onStart({ runId: 'r2', id: 'b' })
+    await wait(60)
+    assert.equal(t.posts[0].text, '🤖 2 subagents · 2 running · claude-opus-5-5\n⏳ friend-qr · <1m · 3/5 · compiling the whole project o…\n⏳ plain · <1m')
+    await wait(100)
+    assert.equal(t.edits.length, 0, 'nothing moved, no edit')
+    progress.set('a', { done: 4, total: 5, step: '' })
+    await wait(100)
+    assert.equal(t.edits.length, 1)
+    assert.match(t.edits[0].text, /⏳ friend-qr · <1m · 4\/5\n/u)
+  } finally {
+    t.boards.dispose()
+  }
+})
+
+test('running helpers of a session come from the live agents, with their depth', async () => {
+  const agent = (id, parentSession, status, origin = 'subagent', createdAt = 0) => ({ id, status, session: { header: { origin, parentSession, createdAt } } })
+  const all = [
+    agent('root', undefined, 'idle', undefined),
+    agent('b', 'root', 'running', 'subagent', 2),
+    agent('a', 'root', 'idle', 'subagent', 1),
+    agent('g', 'a', 'running', 'subagent', 3),
+    agent('side', 'root', 'running', 'rewind'),
+    agent('other', 'elsewhere', 'running'),
+  ]
+  const ctx = {
+    get: (name) => ({
+      agents: { list: () => all, get: (id) => all.find((item) => item.id === id) },
+      sessionQuery: { observeSession: async (id) => ({ projections: { values: id === 'b' ? { subagentTiming: { settledMs: 0, active: { since: 5000 } } } : {} }, [Symbol.dispose]() {} }) },
+    })[name],
+  }
+  assert.deepEqual(await runningSubagents(ctx, 'root'), [
+    { id: 'b', parentId: 'root', depth: 1, startedAt: 5000 },
+    { id: 'g', parentId: 'a', depth: 2, startedAt: undefined },
+  ])
+})
+
+test('progress counts a todo list and names the step being worked', async () => {
+  const lists = {
+    a: [{ content: 'read', status: 'completed' }, { content: 'compile\non the Mac', status: 'in_progress' }, { content: 'ship', status: 'pending' }],
+    b: null,
+  }
+  const ctx = { get: () => ({ observeSession: async (id) => ({ projections: { values: { todos: lists[id] } }, [Symbol.dispose]() {} }) }) }
+  assert.deepEqual(await subagentProgress(ctx, 'a'), { done: 1, total: 3, step: 'compile on the Mac' })
+  assert.equal(await subagentProgress(ctx, 'b'), undefined)
+  assert.equal(await subagentProgress({ get: () => undefined }, 'a'), undefined)
 })

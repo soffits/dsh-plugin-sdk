@@ -45,6 +45,8 @@ export {
   createAgentBoards,
   formatElapsed,
   reportOf,
+  runningSubagents,
   subagentLabel,
+  subagentProgress,
   subagentsText,
 } from './src/subagents.js'

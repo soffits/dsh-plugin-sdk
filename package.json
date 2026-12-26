@@ -1,6 +1,6 @@
 {
   "name": "@soffits/dsh-plugin-sdk",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Shared parts for DeepSeek Harness plugins: Host helpers (people, locales, change notices, event streams, the client build), chat bridge helpers, and Web page pieces (ctx.uiKit), ask-the-assistant buttons (ctx.uiActions) and one card for uploads and downloads (ctx.transfers).",
   "type": "module",
   "main": "./index.js",
