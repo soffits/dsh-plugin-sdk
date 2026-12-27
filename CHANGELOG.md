@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Runs on DSH 0.4 as well as 0.3 and 0.2.2: `engines.dsh` is `>=0.2.2-rc.1 <0.5.0-0`.
+- `channel`: DSH 0.4 keeps a workspace's directory in its environment, not in `path`. `workspaceDirectory(registry, workspace)` reads it on every supported version, and `attachToWorkspace` and `sessionsInWorkspace` use it. `listWorkspaces` returns plain entries (`id`, `title`, `path`, `sessionIds`) instead of DSH's own objects.
+
 ## 0.6.0
 
 - `channel`: the subagent status card follows who is running. `createAgentBoards` takes optional `runningOf`, `progressOf` and `save`, and gives `sync` (list the running subagents when a chat shows a turn) and `restore` (take the card's old message over after a restart; a line not resumed reads as interrupted). `runningSubagents` and `subagentProgress` read both from the Host, and a line shows done/total and the step in progress of a subagent that keeps a todo list.

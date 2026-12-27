@@ -1,6 +1,6 @@
 {
   "name": "@soffits/dsh-plugin-sdk",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Shared parts for DeepSeek Harness plugins: Host helpers (people, locales, change notices, event streams, the client build), chat bridge helpers, and Web page pieces (ctx.uiKit), ask-the-assistant buttons (ctx.uiActions) and one card for uploads and downloads (ctx.transfers).",
   "type": "module",
   "main": "./index.js",
@@ -52,7 +52,7 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.5.0-0"
   },
   "scripts": {
     "build": "node ui/scripts/build.mjs && node actions/scripts/build.mjs && node transfers/scripts/build.mjs && node scripts/build-client.js",

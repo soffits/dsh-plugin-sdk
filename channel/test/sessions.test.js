@@ -13,7 +13,9 @@ import {
   recordMessage,
   removePending,
   resolveAgent,
+  listWorkspaces,
   sessionsInWorkspace,
+  workspaceDirectory,
   storedTitle,
   unarchive,
 } from '../src/sessions.js'
@@ -112,6 +114,26 @@ test('workspaces: a session joins the workspace of its directory, made when miss
   await attachToWorkspace(hostOf({ workspaceRegistry: registry }), 's1', '/a', assert.fail)
   await attachToWorkspace(hostOf({ workspaceRegistry: registry }), 's2', '/b', assert.fail)
   assert.deepEqual(attached, [['/a', 's1'], ['/b', 's2']])
+})
+
+test('workspaces whose directory lives in an environment (DSH 0.4) read like the older ones', async () => {
+  const attached = []
+  const workspace = { id: 'w1', title: 'Work', defaultEnvironmentId: 'e1', sessionIds: ['c'], attachSession: async (id) => attached.push(id) }
+  const environments = { mainDirectory: (id) => ({ e1: '/w' })[id] }
+  const registry = { environments, archivedSessionIds: [], list: () => [workspace], create: assert.fail }
+  const sessionQuery = { listSessions: async () => [
+    { header: { id: 'a', cwd: '/w', createdAt: 1 } },
+    { header: { id: 'b', createdAt: 2 } },
+    { header: { id: 'c', cwd: '/x', createdAt: 3 } },
+  ] }
+  const ctx = hostOf({ workspaceRegistry: registry, sessionQuery })
+  assert.equal(workspaceDirectory(registry, workspace), '/w')
+  assert.deepEqual(listWorkspaces(ctx), [{ id: 'w1', title: 'Work', path: '/w', sessionIds: ['c'] }])
+  await attachToWorkspace(ctx, 's1', '/w', assert.fail)
+  assert.deepEqual(attached, ['s1'])
+  for (const given of [workspace, listWorkspaces(ctx)[0]]) {
+    assert.deepEqual((await sessionsInWorkspace(ctx, given, 10, signal)).map((item) => item.header.id), ['c', 'a'])
+  }
 })
 
 test('an archived session is brought back, or reported when this DSH cannot', async () => {
