@@ -35,6 +35,7 @@ export {
   sessionsInWorkspace,
   storedTitle,
   unarchive,
+  workspaceDirectory,
 } from './src/sessions.js'
 export { createSpool, enqueue, waitForResult, withdraw } from './src/spool.js'
 export {

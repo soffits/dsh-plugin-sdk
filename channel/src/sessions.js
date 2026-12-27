@@ -65,11 +65,17 @@ export async function claimSession(agent, { text, rpcPrefix }, waitMs = 10_000) 
   return true
 }
 
+export function workspaceDirectory(registry, workspace) {
+  if (typeof workspace?.path === 'string') return workspace.path
+  const environment = workspace?.defaultEnvironmentId
+  return environment === undefined ? undefined : registry?.environments?.mainDirectory(environment)
+}
+
 export async function attachToWorkspace(ctx, sessionId, cwd, warn) {
   const registry = ctx.get('workspaceRegistry')
   if (registry === undefined) return
   try {
-    let workspace = registry.list().find((entry) => entry.path === cwd)
+    let workspace = registry.list().find((entry) => workspaceDirectory(registry, entry) === cwd)
     if (workspace === undefined) workspace = await registry.create(cwd)
     await workspace.attachSession(sessionId)
   } catch (error) {
@@ -204,7 +210,13 @@ export async function recentAssistantTexts(ctx, sessionId, limit) {
 
 export function listWorkspaces(ctx) {
   try {
-    return ctx.get('workspaceRegistry')?.list() ?? []
+    const registry = ctx.get('workspaceRegistry')
+    return (registry?.list() ?? []).map((workspace) => ({
+      id: workspace.id,
+      title: workspace.title,
+      path: workspaceDirectory(registry, workspace),
+      sessionIds: workspace.sessionIds,
+    }))
   } catch {
     return []
   }
@@ -213,14 +225,16 @@ export function listWorkspaces(ctx) {
 export async function sessionsInWorkspace(ctx, workspace, limit, signal) {
   const query = ctx.get('sessionQuery')
   if (query === undefined) return []
-  const archived = new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
+  const registry = ctx.get('workspaceRegistry')
+  const archived = new Set(registry?.archivedSessionIds ?? [])
+  const directory = workspace === undefined ? undefined : workspaceDirectory(registry, workspace)
   const records = await query.listSessions(signal)
   return records
     .filter((record) => !archived.has(record.header.id))
     .filter((record) => record.header?.origin !== 'subagent')
     .filter((record) => workspace === undefined
       || (workspace.sessionIds ?? []).includes(record.header.id)
-      || record.header.cwd === workspace.path)
+      || (directory !== undefined && record.header.cwd === directory))
     .sort((left, right) => (right.header.createdAt ?? 0) - (left.header.createdAt ?? 0))
     .slice(0, limit)
 }
